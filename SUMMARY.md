@@ -50,7 +50,7 @@ Dari `package.json`:
 
 Konfigurasi build:
 - `vite.config.ts`: `voidPlugin()` + `solid({ start: { middleware: './src/start-middleware.ts' }, ssr: true, serverFunctions: true, env: false })`.
-- `void.config.ts`: rate limit login (Cloudflare rate-limit bindings) dan header keamanan dasar; CSP ber-nonce dipasang di `src/start-middleware.ts`.
+- `void.config.ts`: inference SolidStart, nama Worker (`kartu-stok`), dan rate limit login (Cloudflare rate-limit bindings). Header keamanan/CSP/Cache-Control dipasang di `src/start-middleware.ts` (bukan `routing.headers` Void karena handler solid-start menolak routing headers saat deploy native Cloudflare).
 - `tsconfig.json`: extend `.void/tsconfig.json`, `jsxImportSource: "@solidjs/web"`, `skipLibCheck: true` (jangan dihapus), include `types.d.ts` (jangan dihapus), `env.ts`, `lib`, `db`, `src/*.ts(x)`, config files. `src/LoginView.tsx` ikut ter-typecheck karena diimpor oleh `src/App.tsx`.
 
 ---
@@ -66,7 +66,7 @@ Konfigurasi build:
 ├─ docs/COMPONENTS.md         # spesifikasi komponen desain
 ├─ .github/copilot-instructions.md
 ├─ env.ts                     # skema env APP_USER / APP_PASSWORD (Void defineEnv)
-├─ void.config.ts             # rate limit + header keamanan dasar + cache-control
+├─ void.config.ts             # inference + worker name + rate limit login
 ├─ vite.config.ts             # plugin Void + Solid SSR + middleware
 ├─ tsconfig.json, types.d.ts  # TypeScript + deklarasi CloudContextVariables
 ├─ lib/
@@ -553,7 +553,7 @@ Di UI (`src/App.tsx`):
 - **Rate limit login**: dual binding Cloudflare (IP 30/menit, username 10/menit) → 429 + `Retry-After: 60`.
 - **Validasi**: semua input server function lewat Zod; batas panjang, enum, rentang angka, format tanggal, format UUID.
 - **Otorisasi**: dicek di server untuk setiap fungsi (role, kategori Staff per item, kepemilikan/izin batch). UI hanya kosmetik.
-- **Header keamanan** (`void.config.ts` untuk `/*` dan `src/start-middleware.ts` untuk respons yang melewati middleware):
+- **Header keamanan** (seluruhnya di `src/start-middleware.ts`; native Cloudflare solid-start tidak boleh memakai `routing.headers` Void):
   - `X-Content-Type-Options: nosniff`
   - `X-Frame-Options: DENY`
   - `Referrer-Policy: strict-origin-when-cross-origin`
@@ -563,7 +563,7 @@ Di UI (`src/App.tsx`):
     - Produksi: `default-src 'self'; script-src 'self' 'nonce-<uuid>'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`.
     - Dev (`import.meta.env.DEV`): `connect-src` ditambah `ws://localhost:* ws://127.0.0.1:*` untuk HMR Vite. Bundle produksi tidak memuat origin localhost.
     - Nonce di-set ke `event.nonce` sehingga script SSR/hydration mendapat nonce yang cocok.
-  - `Cache-Control: private, no-store` untuk `/_server/*` (di middleware dan config).
+  - `Cache-Control: private, no-store` untuk `/_server/*` (di middleware).
 - **CSV injection**: sel string berawalan `= + - @ tab CR` diberi prefix `'`.
 - **`.env`** tidak boleh di-commit/dicetak; produksi memakai `void secret put`.
 
@@ -608,7 +608,7 @@ Di UI (`src/App.tsx`):
 9. **`skipLibCheck` & `types.d.ts`**: jangan dihapus dari `tsconfig.json`; tipe Drizzle/Void gagal tanpa itu.
 10. **Void API**: jangan menebak API Void; baca `node_modules/void/docs/` sesuai versi terpasang.
 11. **Hash routing**: `routeFromHash()` mengembalikan halaman tujuan; `refreshPageData(next)` harus diberi `next` eksplisit (jangan andalkan `page()` yang belum ter-flush).
-12. **CSP**: satu sumber di `src/start-middleware.ts` (ber-nonce per request); `void.config.ts` hanya header keamanan dasar agar tidak ada CSP statis ganda yang bertentangan. Koneksi WebSocket localhost hanya diaktifkan saat dev.
+12. **CSP/header keamanan**: satu sumber di `src/start-middleware.ts` (ber-nonce per request + security headers + Cache-Control `/_server/*`); jangan memakai `routing.headers`/redirect/rewrites Void di `void.config.ts` karena deploy native Cloudflare solid-start menolaknya. Koneksi WebSocket localhost hanya diaktifkan saat dev.
 13. **Tidak ada Tailwind build**: kelas desain adalah CSS custom di `src/style.css`, `src/styles/lg-tokens.css`, `src/styles/lg-product.css`; jangan menambah dependency Tailwind tanpa keputusan eksplisit.
 14. **Artefak dev**: `login-state.yml`, `mobile-reports.yml`, `mobile-users.yml`, `.playwright-mcp/`, `tokens/tokens.json` bukan bagian runtime aplikasi; `dist/`, `.cloudflare/`, `.void/` adalah hasil generate/build.
 

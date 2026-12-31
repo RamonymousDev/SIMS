@@ -7,7 +7,7 @@
 - `db/schema.ts`: `items`, `moves` (stok tidak disimpan; `balance` = saldo saat mutasi; ada CHECK constraint dan index `moves_item`, `moves_batch`), `batches` (idempotensi per key, index `created_at`), `users` (role + kategori Staff), `sessions` (token di-hash). Query baca dan perhitungan saldo di `submitMove` mengambil `moves.balance` mutasi terakhir per item; `SUM(qty)` tetap merupakan definisi logis stok.
 - `lib/auth.ts`: konstanta role/kategori, cek akses kategori, SHA-256, PBKDF2 password, cookie helper. `lib/validation.ts`: ekstraksi pesan error database.
 - `env.ts`: `APP_USER`, `APP_PASSWORD` (wajib; minimal 12 karakter dan bukan placeholder; lokal di `.env`, produksi via `void secret put`).
-- `void.config.ts`: rate limit login (`LOGIN_IP_LIMITER`, `LOGIN_USER_LIMITER`) dan header keamanan/CSP + `Cache-Control` server functions.
+- `void.config.ts`: inference, nama Worker (`kartu-stok`), dan rate limit login (`LOGIN_IP_LIMITER`, `LOGIN_USER_LIMITER`). Header keamanan/CSP + `Cache-Control` `/ _server/*` ada di `src/start-middleware.ts`; jangan tambahkan `routing.headers`/redirect/rewrites/fallbacks Void karena deploy native Cloudflare solid-start menolaknya.
 - `tsconfig.json` extends `.void/tsconfig.json`; jalankan `npm run typecheck`.
 - Migrasi ada di `db/migrations/`. Dokumentasi acuan sesuai versi terpasang: `node_modules/void/docs/` (jangan menebak API Void).
 

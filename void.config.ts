@@ -9,17 +9,7 @@ export default defineConfig({
       { name: 'LOGIN_USER_LIMITER', namespace_id: '1002', simple: { limit: 10, period: 60 } },
     ],
   },
-  routing: {
-    headers: {
-      // CSP ber-nonce dipasang per request di src/start-middleware.ts.
-      '/*': [
-        'X-Content-Type-Options: nosniff',
-        'X-Frame-Options: DENY',
-        'Referrer-Policy: strict-origin-when-cross-origin',
-        'Permissions-Policy: camera=(), microphone=(), geolocation=()',
-        'Strict-Transport-Security: max-age=31536000; includeSubDomains',
-      ],
-      '/_server/*': ['Cache-Control: private, no-store'],
-    },
-  },
+  // Header keamanan, CSP ber-nonce, dan Cache-Control /_server/* dipasang di
+  // src/start-middleware.ts karena handler milik solid-start tidak memakai
+  // routing.headers Void saat deploy native Cloudflare.
 });
