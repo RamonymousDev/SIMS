@@ -42,7 +42,15 @@
     ],
     "compatibility_date": "2026-03-24",
     "account_id": "6c25fedf1982e2d3e881ea907d66fb62",
-    "name": "kartu-stok"
+    "name": "kartu-stok",
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "kartu-stok-db",
+        "database_id": "9730446a-ccd8-4035-a15d-246bf05564a1",
+        "migrations_dir": "./db/migrations"
+      }
+    ]
   },
-  "text": "{\n  \"ratelimits\": [\n    {\n      \"name\": \"LOGIN_IP_LIMITER\",\n      \"namespace_id\": \"1001\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"LOGIN_USER_LIMITER\",\n      \"namespace_id\": \"1002\",\n      \"simple\": {\n        \"limit\": 10,\n        \"period\": 60\n      }\n    }\n  ],\n  \"compatibility_date\": \"2026-03-24\",\n  \"account_id\": \"6c25fedf1982e2d3e881ea907d66fb62\",\n  \"name\": \"kartu-stok\"\n}\n"
+  "text": "{\n  \"ratelimits\": [\n    {\n      \"name\": \"LOGIN_IP_LIMITER\",\n      \"namespace_id\": \"1001\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"LOGIN_USER_LIMITER\",\n      \"namespace_id\": \"1002\",\n      \"simple\": {\n        \"limit\": 10,\n        \"period\": 60\n      }\n    }\n  ],\n  \"compatibility_date\": \"2026-03-24\",\n  \"account_id\": \"6c25fedf1982e2d3e881ea907d66fb62\",\n  \"name\": \"kartu-stok\",\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"kartu-stok-db\",\n      \"database_id\": \"9730446a-ccd8-4035-a15d-246bf05564a1\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ]\n}\n"
 }
