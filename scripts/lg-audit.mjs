@@ -2,8 +2,8 @@
 /**
  * lg-audit: static check for UI Design Minimal (by Tammo Elsner, MIT).
  * Usage:  node scripts/lg-audit.mjs [srcDir] [--legacy]      (exit 1 on errors)
- * Checked: every file that imports "@/components/lg" or lives in src/pages, src/app, src/routes, src/demo.
- * Exempt: src/components/lg, src/components/ui, src/styles, src/lib (the only places raw values may live).
+ * Checked: every file that imports "@/components/lg", lives in src/pages, src/app, src/routes, src/demo, or is src/App.tsx.
+ * Exempt: src/components/ui, src/components/layout, src/components/charts, src/styles, src/lib (raw values/layout live there).
  * Silence one line with a trailing  // lg-audit-ignore: reason . Whole illustration files: lg-audit-ignore-file.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
@@ -11,7 +11,7 @@ import { join, relative, sep } from "node:path";
 
 const root = process.cwd();
 const srcDir = join(root, process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "src");
-const EXEMPT = ["components/lg/", "components/ui/", "styles/", "lib/", "integrations/", "vite-env.d.ts"].map((p) => p.split("/").join(sep));
+const EXEMPT = ["components/ui/", "components/layout/", "components/charts/", "styles/", "lib/", "integrations/", "vite-env.d.ts"].map((p) => p.split("/").join(sep));
 
 const PALETTE = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
 const rules = [
@@ -65,7 +65,6 @@ for (const file of files) {
   // ("// lg-legacy" as the first line opts a file out explicitly.)
   const inDsScope =
     rel === "App.tsx" ||
-    rel === "LoginView.tsx" ||
     /^(?:pages|app|routes|demo|components[\\/]site)[\\/]/.test(rel) ||
     /from\s+["']@\/components\/lg(?:\/[\w-]+)?["']/.test(text);
   if (!inDsScope || /^\s*(?:\/\/|\/\*)\s*lg-legacy\b/.test(text)) {

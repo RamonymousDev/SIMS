@@ -1,0 +1,163 @@
+@layer components {
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  background-color: rgb(var(--lg-canvas-subtle));
+  color: rgb(var(--lg-ink));
+  font-family: var(--lg-font-sans);
+  font-size: var(--lg-ui-body);
+  line-height: var(--lg-ui-body-lh);
+  letter-spacing: var(--lg-ui-body-ls);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+[data-theme="dark"] body {
+  background-color: rgb(var(--lg-canvas));
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--lg-accent-strong));
+  outline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* The design system assumes Tailwind's preflight; mirror the few resets it relies on. */
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+}
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  border: 0;
+  padding: 0;
+}
+button:disabled {
+  cursor: default;
+}
+
+/* Product type scale (mirrors the Tailwind token classes of the design system). */
+.text-ui-large-title {
+  font-size: var(--lg-ui-large-title);
+  line-height: var(--lg-ui-large-title-lh);
+  letter-spacing: var(--lg-ui-large-title-ls);
+  font-weight: 600;
+}
+.text-ui-title-1 {
+  font-size: var(--lg-ui-title-1);
+  line-height: var(--lg-ui-title-1-lh);
+  letter-spacing: var(--lg-ui-title-1-ls);
+  font-weight: 600;
+}
+.text-ui-title-2 {
+  font-size: var(--lg-ui-title-2);
+  line-height: var(--lg-ui-title-2-lh);
+  letter-spacing: var(--lg-ui-title-2-ls);
+  font-weight: 600;
+}
+.text-ui-title-3 {
+  font-size: var(--lg-ui-title-3);
+  line-height: var(--lg-ui-title-3-lh);
+  letter-spacing: var(--lg-ui-title-3-ls);
+  font-weight: 600;
+}
+.text-ui-headline {
+  font-size: var(--lg-ui-headline);
+  line-height: var(--lg-ui-headline-lh);
+  letter-spacing: var(--lg-ui-headline-ls);
+  font-weight: 600;
+}
+.text-ui-body {
+  font-size: var(--lg-ui-body);
+  line-height: var(--lg-ui-body-lh);
+  letter-spacing: var(--lg-ui-body-ls);
+  font-weight: 400;
+}
+.text-ui-callout {
+  font-size: var(--lg-ui-callout);
+  line-height: var(--lg-ui-callout-lh);
+  letter-spacing: var(--lg-ui-callout-ls);
+  font-weight: 400;
+}
+.text-ui-subhead {
+  font-size: var(--lg-ui-subhead);
+  line-height: var(--lg-ui-subhead-lh);
+  letter-spacing: var(--lg-ui-subhead-ls);
+  font-weight: 500;
+}
+.text-ui-caption {
+  font-size: var(--lg-ui-caption);
+  line-height: var(--lg-ui-caption-lh);
+  letter-spacing: var(--lg-ui-caption-ls);
+  font-weight: 500;
+}
+.text-ui-metric {
+  font-size: var(--lg-ui-metric);
+  line-height: var(--lg-ui-metric-lh);
+  letter-spacing: var(--lg-ui-metric-ls);
+  font-weight: 500;
+}
+.text-ink-2 {
+  color: rgb(var(--lg-ink-2));
+}
+.text-ink-3 {
+  color: rgb(var(--lg-ink-3));
+}
+.danger-text {
+  color: rgb(var(--lg-danger-text));
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+p {
+  margin: 0;
+}
+
+/* Icons: Heroicons outline only. */
+.icon {
+  width: var(--lg-icon-md);
+  height: var(--lg-icon-md);
+  flex-shrink: 0;
+  stroke-width: 1.35;
+}
+.icon-sm {
+  width: var(--lg-icon-sm);
+  height: var(--lg-icon-sm);
+  stroke-width: 1.5;
+}
+.icon-lg {
+  width: var(--lg-icon-lg);
+  height: var(--lg-icon-lg);
+  stroke-width: 1.35;
+}
+
+}

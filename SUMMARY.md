@@ -5,8 +5,7 @@ Dokumen ini adalah ringkasan lengkap proyek **Kartu Stok / SIMS** agar manusia m
 Dokumen terkait:
 - `AGENTS.md` — aturan utama & Definition of Done.
 - `.github/copilot-instructions.md` — panduan ringkas untuk coding agent.
-- `DESIGN.md` — kontrak sistem desain **UI Design Minimal** (wajib dibaca sebelum mengubah UI).
-- `docs/COMPONENTS.md` — spesifikasi detail komponen `src/components/lg`.
+- `docs/DESIGN.md` — kontrak sistem desain **UI Design Minimal** (token & aturan visual; wajib dibaca sebelum mengubah UI).
 
 ---
 
@@ -24,13 +23,14 @@ Kartu Stok (judul aplikasi: **SIMS**) adalah aplikasi web inventaris satu halama
 Fitur utama:
 - Login/logout berbasis sesi cookie (`sid`).
 - **Dashboard PPIC**: KPI stok (total item, total unit, stok habis, stok rendah, perlu tindakan, mutasi hari ini), tren mutasi masuk vs keluar (7/30/90 hari), kesehatan stok (donut aman/rendah/habis), daftar perlu tindakan + estimasi stok habis, sebaran kategori, top keluar/masuk, slow moving, ringkasan opname, dan aktivitas terbaru.
-- **Stok (items)**: tabel item dengan filter per kolom, pencarian, filter status stok, ekspor CSV, tambah item, dan panel detail (sheet) berisi riwayat mutasi item.
-- **Mutasi**: form multi-baris untuk `masuk`, `keluar`, atau `opname` (stok fisik), tersimpan atomik dan idempoten; daftar 12 mutasi terakhir.
+- **Stok (`items`)**: monitoring tabel item dengan filter per kolom, column toggle, ekspor CSV, dan panel detail (sheet) berisi riwayat mutasi item. Tidak ada aksi tambah item di halaman ini.
+- **Master Item (`master`, khusus SuperAdmin/Manager)**: tab **Daftar Item** (pencarian + tabel master + tombol Tambah item) dan **Import Item** (`#import`: upload CSV, pratinjau, impor atomik).
+- **Mutasi**: form multi-baris untuk `masuk`, `keluar`, atau `opname` (stok fisik), tersimpan atomik dan idempoten; daftar 12 mutasi terakhir. Import CSV mutasi dan template tersedia di form.
 - **Laporan**: dua mode dalam satu halaman — **Rekap Stok** per item (Stock Awal, Masuk, Keluar, Opname, Stock Akhir; semua item tampil) dan **Mutasi** (riwayat) — berdasarkan rentang tanggal dengan cut-off hari kerja pabrik 07.30 WIB, maksimal 92 hari, ekspor CSV.
 - **Pengguna** (khusus SuperAdmin): daftar akun, tambah/perbarui akun, role, status aktif, kategori akses Staff.
 - Tema terang/gelap, layout responsif (sidebar desktop, sheet navigasi mobile, tab bar bawah), dan dukungan aksesibilitas (fokus, `inert`, focus trap, Escape).
 
-Aplikasi berjalan sepenuhnya di server function (tidak ada REST API terpisah). Semua aturan keamanan/otorisasi ditegakkan di server (`src/api.server.ts`); UI hanya menyembunyikan kontrol.
+Aplikasi berjalan sepenuhnya di server function (tidak ada REST API terpisah). Semua aturan keamanan/otorisasi ditegakkan di server (`src/server/*.server.ts`); UI hanya menyembunyikan kontrol.
 
 Stok tidak disimpan di tabel `items`: definisi logisnya jumlah seluruh `moves.qty`, tetapi query baca mengambil `moves.balance` dari mutasi terakhir tiap item agar tidak memindai seluruh riwayat (lihat §7 dan §18).
 
@@ -45,59 +45,67 @@ Dari `package.json`:
 - **TypeScript** `^7.1.2` (strict).
 - **Zod** `^4.6.7` untuk validasi input server function.
 - **Inter Variable** via `@fontsource-variable/inter` (font di-bundle sendiri, bukan Google Fonts).
-- Tidak ada Tailwind runtime/PostCSS di proyek ini: kelas seperti `lg-ui-card`, `lg-glass`, `text-ui-*` didefinisikan sebagai CSS biasa di `src/styles/*` dan `src/style.css`.
+- Tidak ada Tailwind runtime/PostCSS di proyek ini: kelas seperti `lg-ui-card`, `lg-glass`, `text-ui-*` didefinisikan sebagai CSS biasa di `src/styles/app.css` (entry) + `src/styles/lg-tokens.css`, `src/styles/lg-product.css`, dan `src/styles/app/*.css`.
 - Tidak ada test runner / script `test` (belum ada unit/integration/e2e test).
 
 Konfigurasi build:
 - `vite.config.ts`: `voidPlugin()` + `solid({ start: { middleware: './src/start-middleware.ts' }, ssr: true, serverFunctions: true, env: false })`.
 - `void.config.ts`: inference SolidStart, nama Worker (`kartu-stok`), dan rate limit login (Cloudflare rate-limit bindings). Header keamanan/CSP/Cache-Control dipasang di `src/start-middleware.ts` (bukan `routing.headers` Void karena handler solid-start menolak routing headers saat deploy native Cloudflare).
-- `tsconfig.json`: extend `.void/tsconfig.json`, `jsxImportSource: "@solidjs/web"`, `skipLibCheck: true` (jangan dihapus), include `types.d.ts` (jangan dihapus), `env.ts`, `lib`, `db`, `src/*.ts(x)`, config files. `src/LoginView.tsx` ikut ter-typecheck karena diimpor oleh `src/App.tsx`.
+- `tsconfig.json`: extend `.void/tsconfig.json`, `jsxImportSource: "@solidjs/web"`, `skipLibCheck: true` (jangan dihapus), include `types.d.ts` (jangan dihapus), `env.ts`, `db`, `src`, `vite.config.ts`, `void.config.ts`.
 
 ---
 
 ## 3. Struktur Proyek
+
+Struktur mengikuti konvensi Void (root: `db/`, `env.ts`, `vite.config.ts`, `void.config.ts`, `tsconfig.json`, `types.d.ts`) dan SolidStart (entry `src/App.tsx` + `src/Document.tsx` + `src/start-middleware.ts`), dengan kode aplikasi berlapis di `src/`:
 
 ```
 .
 ├─ AGENTS.md                  # aturan & perintah utama proyek
 ├─ SUMMARY.md                 # dokumen ini
 ├─ README.md                  # panduan singkat lokal/deploy
-├─ DESIGN.md                  # kontrak UI Design Minimal (tokens + aturan)
-├─ docs/COMPONENTS.md         # spesifikasi komponen desain
-├─ .github/copilot-instructions.md
+├─ docs/
+│  ├─ DESIGN.md               # kontrak UI Design Minimal (token + aturan)
+│  ├─ screenshots/            # screenshot referensi UI (tidak di-deploy)
+│  └─ sims-*.mp4/png          # video & preview tutorial (tidak di-deploy)
 ├─ env.ts                     # skema env APP_USER / APP_PASSWORD (Void defineEnv)
 ├─ void.config.ts             # inference + worker name + rate limit login
 ├─ vite.config.ts             # plugin Void + Solid SSR + middleware
 ├─ tsconfig.json, types.d.ts  # TypeScript + deklarasi CloudContextVariables
-├─ lib/
-│  ├─ auth.ts                 # role/kategori, allowed(), hashing, cookie helper
-│  └─ validation.ts           # errorText(): ekstrak pesan error D1/Drizzle
 ├─ db/
 │  ├─ schema.ts               # skema Drizzle/D1 (items, moves, users, sessions, batches)
-│  ├─ seed.ts                 # 20 item contoh (5 per kategori)
-│  └─ migrations/
-│     ├─ 20261230083005_yummy_surge.sql
-│     ├─ 20261230090138_natural_marvel_zombies.sql  # tambah items.customer, items.model
-│     └─ 20261231010913_handy_otto_octavius.sql     # index batches_created, moves_batch
+│  ├─ seed.ts                 # data demo lokal Desember 2026
+│  └─ migrations/             # SQL migrasi Drizzle
 ├─ scripts/lg-audit.mjs       # audit statis aturan UI Design Minimal
 ├─ src/
+│  ├─ App.tsx                 # root UI: orkestrasi state, routing hash, komposisi shell + halaman
 │  ├─ Document.tsx            # shell SSR (<html lang="id" data-theme="light">, <title>SIMS</title>)
-│  ├─ App.tsx                 # seluruh UI aplikasi (Solid component monolitik)
-│  ├─ LoginView.tsx           # tampilan halaman login (dipisah agar 1 h1 per file)
-│  ├─ api.server.ts           # semua Solid server function + Zod schema
-│  ├─ api.ts                  # callServer(): unwrap ServerResult / throw Error(status)
 │  ├─ start-middleware.ts     # nonce CSP + header keamanan + no-store /_server/*
-│  ├─ style.css               # CSS aplikasi (chrome, halaman, komponen, responsif)
+│  ├─ pages/                  # satu file per halaman (Dashboard, Stok, Mutasi, MasterItem, ImportItem, Laporan, Pengguna, Login)
+│  ├─ components/
+│  │  ├─ layout/              # AppSidebar, AppToolbar, AppTabbar, ItemDetailSheet, ItemFormDialog, Toast
+│  │  ├─ ui/                  # Icon, FilterInput, ItemCombobox, Select, MoveRow, StatusBadge, StockGauge
+│  │  └─ charts/              # TrendChart, HealthDonut, RankBars
+│  ├─ hooks/                  # useToast, useTheme, useStockColumns, useItemDetail, useItemManagement, useMoveForm, useReports, useAccounts
+│  ├─ lib/                    # constants (PAGES, ITEM_COLUMNS, dll.), format, csv, ids, popover (posisi panel dropdown)
+│  ├─ types/                  # domain.ts (tipe + CATEGORIES/ROLES) dan api.ts (ServerResult)
+│  ├─ api/client.ts           # callServer(): unwrap ServerResult / throw Error(status)
+│  ├─ server/
+│  │  ├─ auth.server.ts       # getCurrentUser, login, logout ('use server')
+│  │  ├─ items.server.ts      # getItems, createItem, importItems
+│  │  ├─ dashboard.server.ts  # getDashboard
+│  │  ├─ moves.server.ts      # getRecentMoves, getItemHistory, submitMove
+│  │  ├─ reports.server.ts    # getReport, getStockRecap
+│  │  ├─ accounts.server.ts   # getAccounts, saveAccount
+│  │  ├─ auth.ts, validation.ts, http.ts, time.ts, queries.ts, schemas.ts # helper server-only
 │  ├─ styles/
+│  │  ├─ app.css              # entry CSS → impor token + product + bagian aplikasi
 │  │  ├─ lg-tokens.css        # token desain (warna, tipografi, radius, spacing, glass)
 │  │  ├─ lg-product.css       # komponen produk (lg-app, lg-ui-card, lg-toolbar, lg-table, dll.)
-│  │  └─ ...                  # file referensi sistem desain lain (tidak semua diimpor)
-│  └─ components/lg/          # primitif UI Design Minimal (saat ini TIDAK diimpor App.tsx)
-├─ dist/, .cloudflare/, .void/ # hasil generate/build — jangan diedit manual
-└─ login-state.yml, mobile-*.yml, .playwright-mcp/, tokens/tokens.json # artefak alat bantu, bukan runtime
+│  │  └─ app/                 # base, buttons, login, forms, layout, tables, dashboard, moves, reports, overlays, toast, combobox, select
+├─ dist/, .cloudflare/, .void/, .wrangler/ # hasil generate/build/lokal — jangan diedit manual
+└─ login-state.yml, mobile-*.yml, .playwright-mcp/ # artefak alat bantu lokal (gitignored)
 ```
-
-> `middleware/` dan `routes/` ada sebagai folder kosong; kode aktif berada di `src/`.
 
 ---
 
@@ -138,7 +146,7 @@ Validasi yang tersedia saat ini: `npm run typecheck`, `npm run build`, `npm run 
 - `APP_PASSWORD`: string wajib, 12–200 karakter, tidak boleh salah satu placeholder (case-insensitive): `ganti-password-ini`, `changeme`, `change-me`, `password`, `password123`.
 - Lokal: `.env` (jangan commit, jangan cetak isinya). Produksi: `npx void secret put APP_USER` / `APP_PASSWORD`.
 
-Bootstrap login pertama (`login()` di `src/api.server.ts`):
+Bootstrap login pertama (`login()` di `src/server/auth.server.ts`):
 - Jika username belum ada di tabel `users` **dan** username+password cocok (constant-time `safeEqual`) dengan `APP_USER`/`APP_PASSWORD` **dan** tabel `users` masih kosong (belum ada user sama sekali), akun baru dibuat sebagai `SuperAdmin` dengan username yang diketik dan hash password tersebut.
 - Jika sudah ada minimal 1 user, bootstrap tidak berjalan; login mengikuti data `users`.
 - `npm run db:seed` mereset D1 lokal lalu mengisi 20 item, user demo (SuperAdmin dari `APP_USER`/`APP_PASSWORD` `.env`, `leader_<kategori>` role Leader, `staff_<kategori>` role Staff dengan kategori tunggal), dan data mutasi Desember 2026. Akun demo: leader `leader_fg`/`leader_hw`/`leader_rm`/`leader_sp` (password `sims-leader-2026`), staff `staff_fg`/`staff_hw`/`staff_rm`/`staff_sp` (password `sims-staff-2026`). Seed hanya untuk lokal.
@@ -148,27 +156,27 @@ Bootstrap login pertama (`login()` di `src/api.server.ts`):
 ## 6. Arsitektur & Alur Data
 
 ```
-Browser (Solid 2 SPA di src/App.tsx)
-   │  memanggil server function via import dari ./api.server
+Browser (Solid 2 SPA: src/App.tsx + src/pages/* + src/hooks/*)
+   │  memanggil server function via import dari src/server/*.server.ts
    ▼
-src/api.server.ts  ── 'use server' ──► POST /_server/data/<namaFunction>-<hash>
+src/server/{auth,items,dashboard,moves,reports,accounts}.server.ts ── 'use server' ──► POST /_server/data/<namaFunction>-<hash>
    │  1. currentRequest() → getRequestEvent().request (cookie, URL, header IP)
    │  2. authenticatedUser() → baca cookie "sid" → SHA-256 → JOIN sessions+users
-   │  3. cek role/kategori via lib/auth.allowed()
-   │  4. validasi input dengan Zod (pesan error bahasa Indonesia)
+   │  3. cek role/kategori via src/server/auth.ts allowed()
+   │  4. validasi input dengan Zod (src/server/schemas.ts; pesan error bahasa Indonesia)
    │  5. query/mutasi D1 (db.all / db.select / db.insert / db.batch)
    ▼
 Cloudflare D1 (SQLite) — primary read untuk memastikan sesi yang dicabut langsung ditolak
    │
    ▼
 ServerResult<T> = { ok: true, data } | { ok: false, error, status }
-   │  src/api.ts callServer() membongkar hasil; jika !ok, throw Error(error) dengan .status
+   │  src/api/client.ts callServer() membongkar hasil; jika !ok, throw Error(error) dengan .status
    ▼
-State Solid (signals/memos) → render UI
+State Solid (signals/memos di src/hooks/* dan App) → render UI (src/pages/*, src/components/*)
 ```
 
 - `src/Document.tsx` hanya shell SSR (`<html>`, `<head>`, `<HydrationScript />`); UI utama dirender oleh `App` di client.
-- `src/api.ts`:
+- `src/api/client.ts`:
   ```ts
   export async function callServer<T>(promise: Promise<ServerResult<T>>): Promise<T> {
     const result = await promise;
@@ -271,9 +279,9 @@ Invariant:
 
 ## 8. Autentikasi, Sesi, dan Otorisasi
 
-File: `lib/auth.ts`, `src/api.server.ts`.
+File: `src/server/auth.ts`, `src/server/http.ts`, `src/server/auth.server.ts`, `src/server/accounts.server.ts`.
 
-### Konstanta & helper (`lib/auth.ts`)
+### Konstanta & helper (`src/server/auth.ts`; konstanta/tipe dasar di `src/types/domain.ts`)
 - `CATEGORIES = ['FG','HW','RM','SP']`
 - `ROLES = ['SuperAdmin','Manager','Leader','Staff']`
 - `FULL_ACCESS_ROLES = ['SuperAdmin','Manager','Leader']`; Leader dengan `categories` terisi dibatasi ke kategori tersebut (kosong = penuh)
@@ -292,7 +300,7 @@ File: `lib/auth.ts`, `src/api.server.ts`.
 - `sessionCookie(token, secure, maxAge)` → `sid=...; HttpOnly; [Secure;] SameSite=Strict; Path=/; Max-Age=43200`.
 - `clearSessionCookie(secure)` → cookie kosong `Max-Age=0`.
 
-### Autentikasi tiap request (`authenticatedUser()`)
+### Autentikasi tiap request (`authenticatedUser()` di `src/server/http.ts`)
 1. Ambil `request` dari `getRequestEvent()`.
 2. Ambil token `sid` dari header `Cookie`.
 3. Query D1:
@@ -346,9 +354,9 @@ Aturan akun (`saveAccount`):
 
 ---
 
-## 9. Server Functions (`src/api.server.ts`)
+## 9. Server Functions (`src/server/*.server.ts`)
 
-Semua fungsi diekspor dengan direktif `'use server'`; input tidak tepercaya divalidasi Zod; error dikembalikan sebagai `ServerResult` (bukan throw) dengan pesan berbahasa Indonesia.
+Semua fungsi diekspor dengan direktif `'use server'` dari modul per domain: `auth.server.ts` (`getCurrentUser`, `login`, `logout`), `items.server.ts` (`getItems`, `createItem`, `importItems`), `dashboard.server.ts` (`getDashboard`), `moves.server.ts` (`getRecentMoves`, `getItemHistory`, `submitMove`), `reports.server.ts` (`getReport`, `getStockRecap`), `accounts.server.ts` (`getAccounts`, `saveAccount`). Helper bersama: `http.ts` (`success`/`failure`/`authenticatedUser`/rate limit), `schemas.ts` (Zod), `time.ts` (cut-off), `queries.ts` (`itemsWithStock`), `validation.ts` (`errorText`). Input tidak tepercaya divalidasi Zod; error dikembalikan sebagai `ServerResult` (bukan throw) dengan pesan berbahasa Indonesia.
 
 | Fungsi | Auth / Role | Input | Output / Perilaku |
 |---|---|---|---|
@@ -423,7 +431,7 @@ Idempotensi:
   - error mengandung `moves.balance` atau `moves_balance_non_negative` → 409 `'Tidak ada yang disimpan. Cek apakah stok cukup untuk semua baris.'`.
   - lainnya → log `console.error`, 500 `'Gagal menyimpan mutasi. Coba lagi.'`.
 
-Di UI (`src/App.tsx`):
+Di UI (`src/hooks/useMoveForm.ts`, `src/pages/MovesPage.tsx`):
 - `batchKey` signal dibuat sekali per pengiriman (`crypto.randomUUID()`), disimpan sebelum request; dipakai ulang saat retry selama form tidak diubah. Setiap perubahan jenis, keterangan, item, qty, tambah/hapus baris mereset `batchKey(null)`. Sukses → `resetMoveForm()` (jenis `masuk`, catatan kosong, satu baris default).
 - Setelah sukses: muat ulang `getItems` + `getRecentMoves(12)` saja (dashboard dimuat ulang saat halaman dashboard dibuka lewat `refreshPageData`) dan tampilkan toast jumlah baris tercatat.
 - Import CSV (client-side, `parseCsvRows` + `parseMoveImport`): tombol "Import CSV" + "Unduh template" (`template-mutasi-<jenis>.csv`); batas 256 KB & 50 baris; pemisah `;`, `,`, atau tab; BOM & kutip CSV didukung; kolom `Part no` + `Qty` (masuk/keluar, qty > 0) atau `Stok fisik`/`Stok aktual`/`Stok`/`Qty` (opname, qty >= 0); **qty wajib bilangan bulat 0-1e9 tanpa desimal** (`"100,01"`/`"100.5"` ditolak); part no dicocokkan case-insensitive ke `items()` yang sudah terotorisasi; part tidak dikenal/ganda/format qty salah ditolak dengan pesan per baris; impor hanya mengisi baris form (tidak auto-submit) dan mereset `batchKey`; validasi stok/role tetap di server saat "Simpan mutasi".
@@ -451,7 +459,7 @@ Di UI (`src/App.tsx`):
 - Query periode: `moves JOIN batches` filter `batches.created_at` rentang + `GROUP BY m.item_id` (memakai `batches_created` + `moves_batch`); query opening memakai index `moves_item`.
 - `summary`: total seluruh baris terlihat untuk `itemCount`, `opening`, `masuk`, `keluar`, `opname`, `ending`.
 
-### CSV (client-side, `downloadCsv` di `src/App.tsx`; juga dipakai untuk template import mutasi)
+### CSV (client-side, `downloadCsv` + parser di `src/lib/csv.ts`; ekspor laporan di `src/hooks/useReports.ts`, ekspor stok di `src/App.tsx`)
 - Format: UTF-8 dengan BOM (`\ufeff`), delimiter titik-koma (`;`), baris `\r\n`, setiap sel string di-quote dan tanda kutip di-escape (`""`).
 - Proteksi CSV formula injection: nilai string yang diawali `=`, `+`, `-`, `@`, tab, atau CR diberi prefix `'`.
 - `exportItemsCsv()` → `stok.csv` dari `visibleItems()` (mengikuti filter aktif): Part no, Nama, Kategori, Customer, Supplier, Model, Lokasi, Satuan, Stok, Minimum, Status.
@@ -461,14 +469,14 @@ Di UI (`src/App.tsx`):
 
 ---
 
-## 12. Frontend (`src/App.tsx`, `src/LoginView.tsx`)
+## 12. Frontend (`src/App.tsx`, `src/pages/*`, `src/components/*`, `src/hooks/*`)
 
 ### Pola umum
-- Satu komponen `App` monolitik (Solid 2). State memakai `createSignal`/`createMemo`; tidak ada router eksternal — navigasi berbasis hash.
-- `LoginView` komponen terpisah untuk fallback login (`props.error`, `props.onSubmit`), agar `App.tsx` dan `LoginView.tsx` masing-masing punya satu `<h1>` (audit `single-h1`).
-- Ikon: Heroicons v2 outline path di-embed di `paths` (`Icon` di `App.tsx`); tidak ada library ikon lain.
-- Format angka `fmt()` → `toLocaleString('id-ID', { maximumFractionDigits: 0 })` (bilangan bulat); tanggal `fmtWhen()` (dari UTC SQLite + `Z` → lokal), `fmtDate()`, `todayStr()`.
-- `LoginView` memanggil `submitLogin` di `App` → `login()` → `getCurrentUser()` → set state → memuat items+dashboard (+ akun jika `#users` & SuperAdmin, + recent moves jika `#moves`).
+- `src/App.tsx` adalah root container (Solid 2): memegang state lintas halaman (sesi, `items`, `dashboard`, `recentMoves`, `accounts`, `filters`, routing hash) dan mengomposisikan shell (`src/components/layout/*`) + halaman (`src/pages/*`). State per fitur ada di `src/hooks/*` (toast, tema, kolom stok, detail item, manajemen item, form mutasi, laporan, akun). Tidak ada router eksternal — navigasi berbasis hash.
+- `src/pages/LoginPage.tsx` adalah fallback login (`props.error`, `props.onSubmit`), dipisah agar masing-masing punya satu `<h1>` (audit `single-h1`).
+- Ikon: Heroicons v2 outline path di-embed di `paths` (`src/components/ui/Icon.tsx`); tidak ada library ikon lain.
+- Format angka `fmt()` → `toLocaleString('id-ID', { maximumFractionDigits: 0 })` (bilangan bulat); tanggal `fmtWhen()`/`fmtDate()`/`todayStr()`/`reportDayCount()` di `src/lib/format.ts`.
+- `LoginPage` memanggil `submitLogin` di `App` → `login()` → `getCurrentUser()` → set state → memuat items+dashboard (+ akun jika `#users` & SuperAdmin, + recent moves jika `#moves`).
 
 ### Routing hash
 - Halaman: `dashboard`, `items`, `moves`, `reports`, `users`, `master`, `import` (konstanta `PAGES`; `users` bertanda `admin: true`; `master`/`import` bertanda `manager: true`, `hideTab: true`, dan `import` `hiddenNav: true` sehingga sidebar hanya menampilkan menu **Master Item** untuk SuperAdmin/Manager; `#import` diakses dari tab di dalam Master Item).
@@ -477,11 +485,11 @@ Di UI (`src/App.tsx`):
 - `hashchange` handler: `const next = routeFromHash(); void refreshPageData(next);` — penting: selalu kirim `next` eksplisit karena `page()` belum tentu sudah ter-flush.
 - `refreshPageData(next)`:
   - `dashboard` → `loadDashboard()`
-  - `items` → `loadItems()`
-  - `moves` → `loadItems()` + `loadRecentMoves()`; isi baris default jika kosong
-  - `reports` → pastikan `reportStart` terisi, lalu `runReport()`
+  - `items` / `master` → `loadItems()`
+  - `moves` → `loadItems()` + `loadRecentMoves()`; isi baris default jika kosong (`moveForm.ensureDefaultLine()`)
+  - `reports` → pastikan `reportStart` terisi, lalu `runStockRecap()` bila mode `recap` atau `runReport()` bila mode `moves`
   - `users` (SuperAdmin) → `loadAccounts()`
-- Inisialisasi sesi (`onSettled`): baca tema tersimpan/prefers-color-scheme, set listener `matchMedia('(max-width: 1023px)')` untuk `compactNav`, pasang `hashchange`, panggil `getCurrentUser()`, `routeFromHash()`, lalu `Promise.all([loadItems(), loadDashboard()])` + data khusus halaman awal (`users`/`moves`).
+- Inisialisasi sesi (`onSettled` di `App.tsx`; tema & kolom stok masing-masing dimuat di `useTheme`/`useStockColumns`): set listener `matchMedia('(max-width: 1023px)')` untuk `compactNav`, pasang `hashchange`, panggil `getCurrentUser()`, `routeFromHash()`, lalu `Promise.all([loadItems(), loadDashboard()])` + data khusus halaman awal (`users`/`moves`).
 - Catatan perilaku: saat reload langsung dengan hash `#reports`, laporan/rekap belum otomatis dijalankan sampai pengguna menekan tombol tampilkan atau berpindah tab (inisialisasi sesi tidak memanggil `runStockRecap`/`runReport`).
 
 ### Halaman
@@ -496,20 +504,21 @@ Di UI (`src/App.tsx`):
    - **Opname {days} hari**: angka akurasi, jumlah baris sesuai/total, total selisih, net selisih, opname terakhir.
    - **Aktivitas terbaru**: `MoveRow` maks. 8, tombol "Catat mutasi".
 2. **Stok (`items`)**
-   - Header: `{visibleItems().length} dari {items().length} item`; tombol "Reset filter" muncul jika ada filter aktif; tombol "Tambah item" hanya untuk `SuperAdmin`/`Manager`.
+   - Header: `{visibleItems().length} dari {items().length} item`; tombol "Reset filter" muncul jika ada filter aktif; tombol "Kolom" untuk column toggle. Tidak ada tombol Tambah item di halaman ini (ada di menu Master Item).
    - Tabel 11 kolom: Part No, Kategori, Nama, Customer, Supplier, Model, Lokasi, Stok, Minimum, Posisi (`StockGauge`), Status (`StatusBadge`: Rendah/Aman).
    - **Column toggle**: tombol "Kolom" di header membuka panel checkbox (`ITEM_COLUMNS`); semua kolom dapat disembunyikan kecuali Part No (locked), tombol "Tampilkan semua"; pilihan disimpan di `localStorage["sims-stock-columns"]`; `min-width` tabel dihitung dari total lebar kolom yang terlihat.
    - Kolom pertama sticky: background harus selalu opak (surface + tint hover/selected, `z-index: 2`) agar teks kolom lain yang tergulir di belakang tidak menembus saat row di-hover/aktif.
-   - Baris filter di header tabel (`thead`): `partNo`, `category` (opsi hanya `allowedCategories()`), `name`, `customer`, `supplier`, `model`, `location`, rentang `stockMin`–`stockMax`, `status` (`low`/`safe`). Semua filter dijalankan **client-side** lewat memo `visibleItems` atas data `items()` yang sudah terotorisasi server.
+   - Baris filter di header tabel (`thead`): `partNo`, `category` (Select compact, opsi hanya `allowedCategories()`), `name`, `customer`, `supplier`, `model`, `location`, rentang `stockMin`–`stockMax`, `status` (Select compact `low`/`safe`). Semua filter dijalankan **client-side** lewat memo `visibleItems` atas data `items()` yang sudah terotorisasi server.
    - Klik part no → `openItem(item, trigger)` → sheet detail: chip Customer/Supplier/Model/Lokasi, statistik Stok/Minimum/Status, riwayat mutasi (`getItemHistory`, maks. 50).
-   - Dialog "Tambah item" memakai native `<dialog>` (`showModal()`), field: partNo, category, name, customer, supplier, model, location, unit (pcs/sheet/kg/coil), minQty. Submit → `createItem` → reset form + reload items/dashboard + toast.
 3. **Master Item (`master`) & Import Item (`import`) — khusus SuperAdmin/Manager**
    - Menu sidebar **Master Item** (`#master`) berisi tab **Daftar Item** dan **Import Item**; halaman Stok tidak lagi memiliki tombol Tambah item.
    - Daftar Item: pencarian client-side (part no, nama, kategori, supplier, customer, model, lokasi), tabel 9 kolom master (Part No, Nama, Kategori, Satuan, Customer, Supplier, Model, Lokasi, Stok minimum), tombol **Tambah item** (membuka dialog tambah item).
+   - Dialog "Tambah item" memakai native `<dialog>` (`showModal()`), field: partNo, category (Select custom, hidden input `name="category"`), name, customer, supplier, model, location, unit (pcs/sheet/kg/coil, Select custom `name="unit"`), minQty. Submit → `createItem` → reset form + reload items/dashboard + toast; pilihan Select direset lewat `revision` dari `useItemManagement`.
    - Import Item (`#import`): upload CSV, pratinjau tabel, lalu tombol **Import N item**; tersedia **Unduh template** (`template-import-item.csv`).
    - Kolom wajib: Part no, Nama, Kategori (FG/HW/RM/SP); opsional: Satuan (default pcs), Customer, Supplier, Model, Lokasi, Stok minimum (integer >= 0); maks. 300 baris / 256 KB; part no ganda dalam file atau yang sudah ada ditolak; import atomik di server dan tidak auto-submit; setelah sukses reload items+dashboard dan toast jumlah item.
 4. **Mutasi (`moves`)**
-   - Form: jenis (`masuk`/`keluar`/`opname`; opsi opname `disabled` untuk Staff), keterangan (max 200), baris dinamis (maks. 50; select item menampilkan `partNo, name (stok unit)`, qty `step=1` `inputmode=numeric` min 0 untuk opname / 1 untuk masuk-keluar, tombol hapus baris; minimal 1 baris), tombol "Tambah baris", "Bersihkan", "Simpan mutasi". Qty non-integer ditolak juga di client sebelum request.
+   - Form: jenis (`masuk`/`keluar`/`opname`; opsi opname `disabled` untuk Staff) memakai `Select` custom (role combobox + listbox, keyboard ↑↓/Home/End/Enter/Escape/Tab, panel fixed `lg-glass`, opsi disabled dilewati saat navigasi), keterangan (max 200), baris dinamis (maks. 50; pemilihan item memakai **`ItemCombobox`** searchable — ARIA combobox + listbox, cari part no/nama/kategori/customer/supplier/model/lokasi/satuan, navigasi keyboard ↑↓/Home/End/Enter/Escape/Tab, klik di luar menutup, panel di-portal ke `body` dengan posisi fixed dan flip atas/bawah agar tidak terpotong di viewport sempit, tombol trigger menampilkan part no + nama + stok, qty `step=1` `inputmode=numeric` min 0 untuk opname / 1 untuk masuk-keluar, tombol hapus baris; minimal 1 baris), tombol "Tambah baris", "Bersihkan", "Simpan mutasi". Qty non-integer ditolak juga di client sebelum request.
+   - Baris dirender dengan `<For keyed={false}>` agar perubahan item/qty memperbarui baris di tempat (tidak recreate DOM / kehilangan fokus input). Di layar `<=479px` tiap baris menjadi 2 baris grid: combobox penuh di atas, qty + tombol hapus di bawah; target sentuh minimal 44px, input 16px di perangkat coarse (iOS tidak zoom). Reload langsung ke `#moves` tetap membuat 1 baris default setelah item dimuat.
    - Panel Import CSV di atas baris item: tombol "Import CSV" (input file tersembunyi, accept `.csv,text/csv`) dan "Unduh template"; hint format berubah sesuai jenis (`Qty` untuk masuk/keluar, `Stok fisik` untuk opname) dan menyebut "Hanya bilangan bulat (tanpa desimal)". Impor sukses mengganti `lines` dengan hasil parse, mereset `batchKey`, dan menampilkan toast `info`; error ditampilkan inline di `moveError` sekaligus toast `danger`.
    - Panel "Mutasi terbaru": 12 transaksi terakhir (`getRecentMoves(12)`).
 5. **Laporan (`reports`)**
@@ -519,14 +528,14 @@ Di UI (`src/App.tsx`):
    - **Mutasi**: ringkasan Baris mutasi, Masuk, Keluar, Opname; meta rentang tanggal; tabel 11 kolom (Waktu, Part No, Nama, Kategori, Customer, Model, Jenis, Qty, Saldo, Keterangan, User).
 6. **Pengguna (`users`, SuperAdmin)**
    - Kartu daftar akun (klik akun → isi form edit) dengan badge Aktif/Nonaktif.
-   - Kartu form: username, password baru (min 8, kosongkan jika tetap), role (Staff/Leader/Manager/SuperAdmin), checkbox aktif, checkbox kategori Staff (wajib 1–2) atau Leader (opsional; kosong = semua), tombol Bersihkan/Simpan akun; pesan sukses/error.
+   - Kartu form: username, password baru (min 8, kosongkan jika tetap), role (Staff/Leader/Manager/SuperAdmin, Select custom), checkbox aktif, checkbox kategori Staff (wajib 1–2) atau Leader (opsional; kosong = semua), tombol Bersihkan/Simpan akun; pesan sukses/error.
 
 ### Layout, responsif, dan tema
 - Root: `<div class="lg-root lg-app" data-density="product" data-sidebar="expanded|collapsed" data-sidebar-open?>`. Class `lg-tabbar` tampil di bawah 768px; sidebar off-canvas `<= 1023px`; desktop sidebar bisa diciutkan (`collapsed` signal).
 - Toolbar sticky: tombol menu (mobile), tombol ciutkan sidebar (desktop), `<h1>` judul halaman (`text-ui-title-2`), grup glass (toggle tema + tombol unduh CSV saat halaman `items`/`reports`), tombol aksen "Catat mutasi" kecuali di `moves`/`users`.
-- Tema: `data-theme` pada `<html>`; pilihan disimpan di `localStorage["lg-theme"]`; default mengikuti `prefers-color-scheme`; toggle memanggil `setThemeMode`.
-- Toast: 3 tone (`success`, `info`, `danger`); `role="status"` + `aria-live="polite"` untuk sukses/info dan `role="alert"` + `aria-live="assertive"` untuk danger; auto-dismiss 5 detik (danger 6,5 detik), dapat ditutup manual (timer dibersihkan saat ditutup). Dipakai untuk notifikasi simpan item/mutasi/akun, impor & template CSV, ekspor CSV, error server, dan tema.
-- CSS: `src/style.css` mengimpor `src/styles/lg-tokens.css` dan `src/styles/lg-product.css`; kelas tipografi produk `.text-ui-*`, kartu `.lg-ui-card`, tombol `.btn`/`.btn-accent`/`.btn-secondary`, input `.lg-input`/`.lg-ui-input`, badge `.lg-badge` dengan `data-tone`.
+- Tema: `data-theme` pada `<html>`; pilihan disimpan di `localStorage["lg-theme"]` (`useTheme`); default mengikuti `prefers-color-scheme`; toggle memanggil `toggleTheme()`.
+- Toast: 3 tone (`success`, `info`, `danger`) dikelola `useToast`; `role="status"` + `aria-live="polite"` untuk sukses/info dan `role="alert"` + `aria-live="assertive"` untuk danger; auto-dismiss 5 detik (danger 6,5 detik), dapat ditutup manual (timer dibersihkan saat ditutup). Dipakai untuk notifikasi simpan item/mutasi/akun, impor & template CSV, ekspor CSV, error server, dan tema.
+- CSS: `src/styles/app.css` (entry) mengimpor `src/styles/lg-tokens.css`, `src/styles/lg-product.css`, dan `src/styles/app/*.css` (base, buttons, login, forms, layout, tables, dashboard, moves, reports, overlays, toast, combobox, select); kelas tipografi produk `.text-ui-*`, kartu `.lg-ui-card`, tombol `.btn`/`.btn-accent`/`.btn-secondary`, input `.lg-input`/`.lg-ui-input`, badge `.lg-badge` dengan `data-tone`. Semua dropdown memakai komponen custom: `ItemCombobox` (combobox searchable) dan `Select` (dropdown biasa, termasuk filter tabel mode compact); keduanya memakai posisi panel bersama di `src/lib/popover.ts` (fixed, clamp viewport, flip atas/bawah), opsi minimal 44px pada perangkat sentuh, dan panel `Select` di dalam `<dialog>` modal di-portal ke dialog tersebut agar tetap di top layer. CSS: `src/styles/app/combobox.css` & `select.css`.
 
 ### Aksesibilitas & fokus (jangan diregresikan)
 - `compactNav = matchMedia('(max-width: 1023px)').matches`.
@@ -541,7 +550,7 @@ Di UI (`src/App.tsx`):
   - Fokus awal ke panel sheet; Tab/Shift+Tab dijebak di dalam sheet (wrap first/last); Escape, scrim, dan tombol tutup menutup sheet dan mengembalikan fokus ke elemen pemicu.
 - Dialog tambah item memakai native `<dialog>` (Escape/top-layer bawaan browser).
 - Semua tombol ikon memiliki `aria-label`; tombol nav memakai `aria-current="page"`; toast `aria-live`.
-- `LoginView` memisahkan `<h1>SIMS</h1>` dari `<h1>` judul halaman di shell aplikasi.
+- `LoginPage` memisahkan `<h1>SIMS</h1>` dari `<h1>` judul halaman di shell aplikasi.
 
 ---
 
@@ -571,15 +580,14 @@ Di UI (`src/App.tsx`):
 
 ## 14. Desain UI & Audit
 
-- Sistem desain: **UI Design Minimal** (by Tammo Elsner, MIT). `DESIGN.md` adalah kontrak; `docs/COMPONENTS.md` berisi nilai exact tiap komponen.
+- Sistem desain: **UI Design Minimal** (by Tammo Elsner, MIT). `docs/DESIGN.md` adalah kontrak token & aturan visual; komponen aplikasi ada di `src/components/{layout,ui,charts}/`.
 - Mode aplikasi: **product density** (`data-density="product"`, `.lg-root lg-app`), skala tipografi produk `text-ui-*` (body 14px, minimum 11px), satu aksen biru, chrome monokrom, glass hanya untuk layer navigasi/kontrol (sidebar, toolbar group, tab bar, sheet, toast, dialog tetap solid).
-- Token ada di `src/styles/lg-tokens.css` (warna RGB triplet, light/dark via `[data-theme="dark"]`, `prefers-contrast`, `prefers-reduced-transparency`); komponen produk di `src/styles/lg-product.css`; komposisi halaman di `src/style.css`.
-- `src/components/lg/` berisi primitif desain (AppShell, Button, DataTable, Sheet, dll.) tetapi **App.tsx saat ini tidak mengimpor `@/components/lg`**; UI memakai markup + kelas CSS dari `style.css`/`lg-product.css`. Jika ingin migrasi ke komponen `lg`, lakukan bertahap dan jaga kontrak visual.
+- Token ada di `src/styles/lg-tokens.css` (warna RGB triplet, light/dark via `[data-theme="dark"]`, `prefers-contrast`, `prefers-reduced-transparency`); komponen produk di `src/styles/lg-product.css`; komposisi halaman di `src/styles/app.css` + `src/styles/app/*.css` (satu file per bagian halaman). Scaffold komponen desain yang tidak terpakai sudah dihapus agar struktur repo bersih.
 - Audit: `scripts/lg-audit.mjs` (`npm run audit`):
-  - Cakupan file: `App.tsx`, `LoginView.tsx`, folder `pages/`, `app/`, `routes/`, `demo/`, `components/site/`, atau file yang mengimpor `@/components/lg`; mengecualikan `components/lg/`, `components/ui/`, `styles/`, `lib/`, `integrations/`, `vite-env.d.ts`.
-  - File `src` lain saat ini terdaftar "not migrated yet" (tidak diperiksa): `api.server.ts`, `api.ts`, `Document.tsx`, `start-middleware.ts`.
+  - Cakupan file: `src/App.tsx`, `src/pages/*`, folder `pages/`, `app/`, `routes/`, `demo/`, `components/site/`, atau file yang mengimpor `@/components/lg`; mengecualikan `components/lg/`, `components/ui/`, `styles/`, `lib/`, `integrations/`, `vite-env.d.ts`. Komponen `src/components/layout/*` dan `src/hooks/*` saat ini terdaftar "not migrated yet" (tidak diperiksa).
+  - File `src` lain yang tidak diperiksa: `api/client.ts`, `Document.tsx`, `start-middleware.ts`, `types/*`, `server/*`.
   - Aturan utama: larangan warna mentah/hex/Tailwind palette/arbitrary scale/font default, bold heading, ALL CAPS, gradient text, emoji, ikon library lain, radius generik, inline visual style, container mentah, unit `vh`, library animasi terlarang, font SF/hotlink Google Fonts, dynamic class template, dead link, raw anchor, hardcoded URL; plus cek struktur: `single-h1` (maks 1 `<h1>` per file), `glass-budget` (maks 6 elemen glass per file; modifier `lg-glass--thick` tidak dihitung terpisah), `glass-on-content`, `dark-sections`, `implicit-grid`, dan viewport zoom tidak boleh dinonaktifkan (`Document.tsx`).
-  - Status saat ini: `2 files checked · 0 errors · 0 warnings`.
+  - Status saat ini: `9 files checked · 0 errors · 0 warnings`.
   - Ignore per baris: `// lg-audit-ignore: alasan`; opt-out file: `// lg-legacy` di baris awal atau `lg-audit-ignore-file`.
 
 ---
@@ -609,8 +617,8 @@ Di UI (`src/App.tsx`):
 10. **Void API**: jangan menebak API Void; baca `node_modules/void/docs/` sesuai versi terpasang.
 11. **Hash routing**: `routeFromHash()` mengembalikan halaman tujuan; `refreshPageData(next)` harus diberi `next` eksplisit (jangan andalkan `page()` yang belum ter-flush).
 12. **CSP/header keamanan**: satu sumber di `src/start-middleware.ts` (ber-nonce per request + security headers + Cache-Control `/_server/*`); jangan memakai `routing.headers`/redirect/rewrites Void di `void.config.ts` karena deploy native Cloudflare solid-start menolaknya. Koneksi WebSocket localhost hanya diaktifkan saat dev.
-13. **Tidak ada Tailwind build**: kelas desain adalah CSS custom di `src/style.css`, `src/styles/lg-tokens.css`, `src/styles/lg-product.css`; jangan menambah dependency Tailwind tanpa keputusan eksplisit.
-14. **Artefak dev**: `login-state.yml`, `mobile-reports.yml`, `mobile-users.yml`, `.playwright-mcp/`, `tokens/tokens.json` bukan bagian runtime aplikasi; `dist/`, `.cloudflare/`, `.void/` adalah hasil generate/build.
+13. **Tidak ada Tailwind build**: kelas desain adalah CSS custom di `src/styles/app.css` + `src/styles/app/*.css`, `src/styles/lg-tokens.css`, `src/styles/lg-product.css`; jangan menambah dependency Tailwind tanpa keputusan eksplisit.
+14. **Artefak dev**: `.playwright-mcp/` dan file `*.yml` di root dari tooling lokal bukan bagian runtime aplikasi; `dist/`, `.cloudflare/`, `.void/`, `.wrangler/` adalah hasil generate/build/lokal.
 
 ---
 
@@ -620,7 +628,7 @@ Saat menambah/mengubah fitur:
 - **Server**: setiap server function baru wajib `'use server'`, memanggil `authenticatedUser()` (kecuali login), memeriksa role/kategori di server (`allowed()`), validasi input dengan Zod, kembalikan `ServerResult` dengan status tepat (400/401/403/409/429/500), pesan error berbahasa Indonesia.
 - **Query**: gunakan tagged template `sql` untuk raw SQL dan alias snake_case → camelCase; jangan interpolasi string user langsung ke SQL.
 - **UI**: panggil server function lewat `callServer`; jangan menaruh logika keamanan hanya di UI; pertahankan pola state Solid 2 dan hash routing; pertahankan `inert`, focus trap, restore focus, Escape, dan label aksesibilitas.
-- **UI/desain**: baca `DESIGN.md` + `docs/COMPONENTS.md`; gunakan token (`lg-tokens.css`), jangan warna mentah/hex/arbitrary scale; ikon Heroicons inline; label bahasa Indonesia; jaga product density.
+- **UI/desain**: baca `docs/DESIGN.md`; gunakan token (`lg-tokens.css`) dan kelas produk (`lg-product.css`), jangan warna mentah/hex/arbitrary scale; ikon Heroicons inline (`src/components/ui/Icon.tsx`); label bahasa Indonesia; jaga product density. Halaman di `src/pages/*`, komponen bersama di `src/components/*`, state fitur di `src/hooks/*`.
 - **Database**: ubah `db/schema.ts` → `npm run db:generate` → review SQL migrasi → `npm run db:migrate`; jangan edit migrasi lama yang sudah diterapkan.
 - **Audit/verifikasi**: jalankan `npm run typecheck`, `npm run build`, `npm run audit`; uji perubahan UI di browser (login, navigasi hash, fokus/Escape nav & sheet, padding, tidak ada error console). Tidak ada test otomatis; jangan mengklaim `npm test`.
 
@@ -631,14 +639,14 @@ Saat menambah/mengubah fitur:
 Terakhir diverifikasi pada lingkungan lokal (Desember 2026):
 - `npm run typecheck` ✅
 - `npm run build` ✅ (client + SSR)
-- `npm run audit` ✅ `2 files checked · 0 errors · 0 warnings · 4 not migrated yet`
+- `npm run audit` ✅ `9 files checked · 0 errors · 0 warnings` (file di luar cakupan audit terdaftar "not migrated yet")
 - `npm run db:status` ✅ 4 migrasi lokal applied (termasuk `20261231010913_handy_otto_octavius.sql` dan `20261231023021_condemned_franklin_richards.sql` supplier).
 - Uji browser (viewport sempit ±670px, tema gelap, login `admin` SuperAdmin):
   - `hashchange` memuat data halaman yang benar (`getDashboard`, `getStockRecap`/`getReport`, `getAccounts`, `getItems`, `getItems+getRecentMoves`).
   - Halaman Pengguna: kartu berpadding `16px`, tombol submit tidak terpotong.
   - Sheet detail item: fokus masuk, Tab trap, Escape/scrim/tombol menutup, fokus kembali ke pemicu.
   - Sidebar mobile: `inert` saat tertutup, fokus masuk saat dibuka, Escape/scrim menutup & restore fokus; `main`/tabbar `inert` saat nav terbuka.
-  - LoginView tampil tanpa error console.
+  - LoginPage tampil tanpa error console.
   - Optimasi: KPI Dashboard menampilkan "Mutasi hari ini" (0 → 1 setelah simpan mutasi); laporan 92 hari (1 Okt–31 Des 2026) berhasil, rentang >92 hari ditolak di UI dan server (`{ ok: false, error: "Rentang laporan maksimal 92 hari.", status: 400 }`); setelah `submitMove` sukses hanya `getItems` + `getRecentMoves` yang dipanggil, lalu `getDashboard` dimuat saat navigasi ke dashboard.
   - Konsistensi lokal: query pembanding `latestBalance` vs `SUM(qty)` untuk semua item mengembalikan 0 baris selisih.
   - Uji `submitMove` setelah `stockMilli` memakai `balance` terakhir (item sementara di D1 lokal, lalu dibersihkan): stok kurang → 409 tanpa baris tersimpan; multi-baris dengan satu item kurang → seluruh batch rollback; opname 10→7 menyimpan qty `-3`/balance `7`, opname ulang 7 menyimpan qty `0`/balance `7`; replay key sama tidak menggandakan; dua transaksi `keluar` bersamaan pada stok cukup keduanya sukses dengan rantai saldo benar; dua transaksi bersamaan pada stok kurang satu sukses dan satu 409; konsistensi `SUM(qty)` vs `balance` tetap 0 selisih.
@@ -655,7 +663,6 @@ Limitasi/perilaku yang diketahui (belum tentu bug, jangan diubah tanpa kebutuhan
 - Filter tabel Stok berjalan di client atas daftar item yang sudah difilter server; untuk dataset sangat besar perlu paginasi/server-side filter.
 - `getRecentMoves` menerapkan `LIMIT` SQL sebelum filter kategori, sehingga Staff bisa menerima lebih sedikit dari limit.
 - Belum ada test otomatis, paginasi, atau audit log terpisah selain data `batches`/`moves`.
-- Folder `middleware/`, `routes/`, komponen `src/components/lg/` belum terpakai langsung oleh UI aktif.
 - Biaya CPU login (PBKDF2-SHA256 100.000 iterasi) di Cloudflare Workers produksi belum diukur; perlu observability/uji produksi sebelum memutuskan perubahan parameter hash.
 
 ---
@@ -663,7 +670,7 @@ Limitasi/perilaku yang diketahui (belum tentu bug, jangan diubah tanpa kebutuhan
 ## 18. Optimasi Kinerja & Benchmark
 
 Perubahan optimasi (tanpa mengubah aturan bisnis):
-1. **Query baca stok** (`itemsWithStock` di `src/api.server.ts`, dipakai `getItems` dan `getDashboard`) mengambil `moves.balance` dari mutasi terakhir per item (`ORDER BY m.id DESC LIMIT 1`) melalui index `moves_item`, bukan `LEFT JOIN moves` + `SUM/ GROUP BY` seluruh riwayat. `submitMove` juga memakai `balance` mutasi terakhir di dalam `INSERT` pada `db.batch`.
+1. **Query baca stok** (`itemsWithStock` di `src/server/queries.ts`, dipakai `getItems` dan `getDashboard`) mengambil `moves.balance` dari mutasi terakhir per item (`ORDER BY m.id DESC LIMIT 1`) melalui index `moves_item`, bukan `LEFT JOIN moves` + `SUM/ GROUP BY` seluruh riwayat. `submitMove` (`src/server/moves.server.ts`) juga memakai `balance` mutasi terakhir di dalam `INSERT` pada `db.batch`.
 2. **Index baru** (`20261231010913_handy_otto_octavius.sql`): `batches_created (created_at)` dan `moves_batch (batch_key)`, untuk filter rentang tanggal laporan dan hitungan mutasi hari ini.
 3. **Dashboard**: `moveCount` (seluruh riwayat) diganti `todayMoveCount` (hari kerja pabrik `[D 07.30, D+1 07.30)` WIB; sebelumnya `[00:00, 24:00)`); aktivitas terbaru/`getRecentMoves` memakai `ORDER BY m.id DESC`. Dashboard PPIC menambah 2 query agregat periode (`GROUP BY item_id` dan `GROUP BY day, category`, keduanya memfilter `batches.created_at` via `batches_created` + `moves_batch`) dan tidak memindai riwayat penuh untuk stok (tetap `itemsWithStock`/`moves.balance`).
 4. **Laporan**: `getReport` dan `getStockRecap` memakai cut-off 07.30 WIB dan menolak rentang inklusif > 92 hari (`MAX_REPORT_DAYS = 92`) di server; UI menampilkan hint dan validasi `reportDayCount()`. `getStockRecap` menghitung opening dari `moves.balance` mutasi terakhir sebelum `startUtc` dan agregat periode via `batches_created` + `moves_batch`.

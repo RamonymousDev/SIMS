@@ -1,0 +1,16 @@
+/* SIMS app stylesheet entry. Tokens + product layer + app sections. */
+@import './lg-tokens.css';
+@import './lg-product.css';
+@import './app/base.css';
+@import './app/buttons.css';
+@import './app/login.css';
+@import './app/forms.css';
+@import './app/layout.css';
+@import './app/tables.css';
+@import './app/dashboard.css';
+@import './app/moves.css';
+@import './app/reports.css';
+@import './app/overlays.css';
+@import './app/toast.css';
+@import './app/combobox.css';
+@import './app/select.css';

@@ -1,0 +1,114 @@
+@layer components {
+
+/* ---------------------------------------------------------------------------
+   Toast
+   --------------------------------------------------------------------------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: var(--lg-z-toast);
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-width: min(26rem, calc(100vw - 2rem));
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-radius: var(--lg-r-pill);
+  font-size: var(--lg-ui-callout);
+  line-height: var(--lg-ui-callout-lh);
+  color: rgb(var(--lg-ink));
+  animation: fade-in var(--lg-dur-fast) var(--lg-ease-out);
+}
+.toast-icon {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: rgb(var(--lg-success-text));
+}
+.toast[data-tone="danger"] .toast-icon {
+  color: rgb(var(--lg-danger-text));
+}
+.toast[data-tone="info"] .toast-icon {
+  color: rgb(var(--lg-accent));
+}
+.toast-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.toast-close {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--lg-r-pill);
+  background: transparent;
+  color: rgb(var(--lg-ink-2));
+  padding: 0;
+}
+@media (hover: hover) {
+  .toast-close:hover {
+    background: rgb(var(--lg-ink) / 0.08);
+    color: rgb(var(--lg-ink));
+  }
+}
+@media (max-width: 767px) {
+  .toast {
+    bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 359px) {
+  .lg-tabbar__tab {
+    min-width: 3.5rem;
+    padding-inline: 0.5rem;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Touch devices: 44 px targets & 16 px input text (iOS never zooms)
+   --------------------------------------------------------------------------- */
+@media (pointer: coarse) {
+  .btn,
+  .btn-sm {
+    height: var(--lg-control-lg);
+    padding-inline: 1rem;
+    font-size: 1rem;
+  }
+  .icon-btn,
+  .line-remove {
+    width: var(--lg-control-lg);
+    height: var(--lg-control-lg);
+  }
+  .lg-toolbar__btn {
+    min-width: var(--lg-control-lg);
+    height: var(--lg-control-lg);
+  }
+  .col-filter {
+    height: var(--lg-control-md);
+    font-size: 1rem;
+  }
+  .line {
+    grid-template-columns: minmax(0, 1fr) 5.5rem var(--lg-control-lg);
+  }
+  .check-row input[type="checkbox"] {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .sheet {
+    transition: none;
+  }
+}
+
+}

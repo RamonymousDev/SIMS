@@ -14,15 +14,8 @@
   "include": [
     "env.ts",
     "types.d.ts",
-    "lib",
-    "middleware",
-    "routes",
+    "src",
     "db",
-    "src/api.server.ts",
-    "src/api.ts",
-    "src/start-middleware.ts",
-    "src/App.tsx",
-    "src/Document.tsx",
     "vite.config.ts",
     "void.config.ts"
   ]

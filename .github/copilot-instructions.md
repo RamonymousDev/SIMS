@@ -5,7 +5,7 @@
 - Kartu Stok is a single-page inventory application for categories `FG`, `HW`, `RM`, and `SP`.
 - It runs on Void 1.22/Vite and deploys to Cloudflare Workers with D1/SQLite.
 - The browser application uses Solid 2 SSR start mode and Void-backed Solid server functions.
-- The repository's primary implementation notes are in `AGENTS.md`. The UI system contract is in `DESIGN.md`, with exact component values in `docs/COMPONENTS.md`.
+- The repository's primary implementation notes are in `AGENTS.md`. The UI token/design contract is in `docs/DESIGN.md`.
 
 ## Setup and commands
 
@@ -34,17 +34,18 @@ This repository currently has no unit, integration, or end-to-end test script an
 
 ## Architecture
 
-- `src/App.tsx` owns UI state, navigation, API calls, rendering, filters, sheets, dialogs, and user-facing formatting.
-- `src/Document.tsx` defines the SSR document shell; `src/style.css` and `src/styles/` contain the product UI and design-system CSS.
-- `src/components/lg/` contains reusable design-system components for the broader UI codebase.
-- `src/api.server.ts` owns server-side login/session handling, inventory queries and mutations, reporting, and user management.
-- `src/start-middleware.ts` marks server-function responses private and non-cacheable.
-- `lib/auth.ts` owns role/category constants, category authorization, password/session hashing, and cookie helpers.
-- `lib/validation.ts` extracts database error text.
-- `db/schema.ts` is the Drizzle/D1 schema source.
-- `db/migrations/` contains generated migrations; commit migration changes and `void.lock.json`.
-- `void.config.ts` defines security headers, CSP, cache policy, and login rate limiters.
-- `env.ts` declares required environment variables. `APP_USER` and `APP_PASSWORD` are required and are validated at startup.
+- `src/App.tsx` is the root UI component: it orchestrates state, hash routing, data loaders, and composes the shell with pages/overlays.
+- `src/pages/*` contains one component per page (`DashboardPage`, `StockPage`, `MovesPage`, `MasterItemPage`, `ImportItemPage`, `ReportsPage`, `UsersPage`, `LoginPage`).
+- `src/components/layout/*` holds the app shell and overlays; `src/components/ui/*` and `src/components/charts/*` hold shared presentational pieces.
+- `src/hooks/*` owns feature state and actions (`useToast`, `useTheme`, `useStockColumns`, `useItemDetail`, `useItemManagement`, `useMoveForm`, `useReports`, `useAccounts`).
+- `src/lib/*` contains client/shared utilities: `constants.ts` (`PAGES`, `ITEM_COLUMNS`, limits), `format.ts`, `csv.ts` (parsers + download), `ids.ts`.
+- `src/types/domain.ts` contains shared domain types and `CATEGORIES`/`ROLES`; `src/types/api.ts` contains `ServerResult<T>`.
+- `src/api/client.ts` contains `callServer`; `src/server/*.server.ts` contains the `'use server'` modules (`auth`, `items`, `dashboard`, `moves`, `reports`, `accounts`).
+- `src/server/auth.ts`, `validation.ts`, `http.ts`, `time.ts`, `queries.ts`, `schemas.ts` are server-only helpers (role/category authorization, password/session hashing, cookies, authenticated user, cut-off 07.30 WIB, `itemsWithStock`, Zod schemas).
+- `src/Document.tsx` defines the SSR document shell; `src/start-middleware.ts` marks server-function responses private/non-cacheable and sets security headers/CSP.
+- `src/styles/app.css` is the CSS entry importing `lg-tokens.css`, `lg-product.css`, and section files in `src/styles/app/`.
+- `db/schema.ts` is the Drizzle/D1 schema source; `db/migrations/` contains generated migrations (commit migrations and `void.lock.json`); `db/seed.ts` seeds local demo data.
+- `void.config.ts` defines inference, Worker name, and login rate limiters. `env.ts` declares required environment variables (`APP_USER`, `APP_PASSWORD`).
 
 ## Authentication and authorization
 
@@ -52,8 +53,8 @@ This repository currently has no unit, integration, or end-to-end test script an
 - Server functions check the hashed session token and active, unexpired user. In Void framework handlers, the default D1 client starts on the primary; preserve that behavior for immediate session revocation.
 - Roles are `SuperAdmin`, `Manager`, `Leader`, and `Staff`.
 - Staff users have exactly 1 or 2 categories (`FG`, `HW`, `RM`, `SP`) and cannot perform `opname`.
-- `allowed(user, category)` in `lib/auth.ts` is the shared category authorization helper.
-- Authorization is mandatory in every server function. Filtering or hiding controls in `src/App.tsx` is not sufficient.
+- `allowed(user, category)` in `src/server/auth.ts` is the shared category authorization helper.
+- Authorization is mandatory in every server function. Filtering or hiding controls in `src/pages/*`/`src/App.tsx` is not sufficient.
 - The first login from valid `APP_USER`/`APP_PASSWORD` bootstraps a SuperAdmin only while the `users` table is empty.
 - Password changes and account deactivation revoke that account's sessions.
 
@@ -77,25 +78,25 @@ When a batch must compute SQL expressions, use Drizzle query builders inside `db
 - Preserve explicit error status values for forbidden (403), invalid input (400), conflicts (409), and authentication failures (401).
 - Keep raw SQL in tagged `sql` templates and read aliased snake_case columns into camelCase TypeScript fields.
 - Authenticate every protected server function by checking the hashed session token and active, unexpired user record.
-- Server-function responses are private and non-cacheable through `src/start-middleware.ts` and `void.config.ts`.
+- Server-function responses are private and non-cacheable through `src/start-middleware.ts` (headers/CSP/Cache-Control all live there; do not add Void `routing.headers` in `void.config.ts` for native Cloudflare solid-start).
 
 ## Frontend conventions
 
-- `src/App.tsx` is intentionally a monolithic Solid app. Keep new page state and rendering in the existing pattern unless a separate module is clearly justified.
-- Call typed server functions from `src/api.server.ts` through `callServer` in `src/api.ts`; it converts `ServerResult<T>` errors into user-facing exceptions.
-- Use category helpers and `me.role`/`me.categories` for UI visibility, while continuing to enforce the same rules in `src/api.server.ts`.
-- Escape interpolated HTML with `esc(...)`. Preserve locale formatting using `fmt(...)` and existing date format helpers.
-- Navigation is hash-based (`#dashboard`, `#items`, `#moves`, `#reports`, `#users`) and reconciled through `PAGES`, `routeFromHash()`, and `go(...)`.
-- Theme state uses `lg-theme` in `localStorage`; the initial theme follows it or `prefers-color-scheme`.
+- Keep page rendering in `src/pages/*`, feature state/actions in `src/hooks/*`, shared UI in `src/components/*`, and cross-page orchestration in `src/App.tsx`. Pass reactive values through props (access `props.x` inside components; do not destructure props).
+- Call typed server functions from `src/server/*.server.ts` through `callServer` in `src/api/client.ts`; it converts `ServerResult<T>` errors into user-facing exceptions.
+- Use category helpers and `me.role`/`me.categories` for UI visibility, while continuing to enforce the same rules in `src/server/*.server.ts`.
+- Preserve locale formatting using `fmt(...)` / date helpers from `src/lib/format.ts`. Avoid raw hex/palette colors in UI code.
+- Navigation is hash-based (`#dashboard`, `#items`, `#moves`, `#reports`, `#users`, `#master`, `#import`) and reconciled through `PAGES`, `routeFromHash()`, `go(...)`, and `isPageActive`.
+- Theme state uses `lg-theme` in `localStorage` via `useTheme`; stock column visibility uses `sims-stock-columns` via `useStockColumns`.
 - Preserve responsive behavior, focus restoration, inert sidebar state, and existing sheet/dialog accessibility patterns.
 
 ## UI design conventions
 
-- Read `DESIGN.md` before UI/component work and `docs/COMPONENTS.md` for exact primitives.
-- The app is product density: use `lg-ui-*` typography and product surfaces, radii, spacing, and `AppShell` patterns.
+- Read `docs/DESIGN.md` before UI/component work. Section CSS lives in `src/styles/app/*.css`; tokens in `src/styles/lg-tokens.css`; product classes in `src/styles/lg-product.css`.
+- The app is product density: use `lg-ui-*` typography and product surfaces, radii, spacing, and app shell classes (`lg-app`, `lg-toolbar`, `lg-ui-card`, `lg-table`).
 - Keep Liquid Glass for navigation, toolbars, tabs, menus, sheets, and other control layers. Content cards and tables remain solid.
 - Use design-system tokens in `src/styles/lg-tokens.css`; do not introduce raw palette colors, arbitrary scales, or inline visual values in scoped UI code.
-- Heroicons v2 outline paths are embedded in `src/App.tsx`; do not introduce another icon library.
+- Heroicons v2 outline paths are embedded in `src/components/ui/Icon.tsx`; do not introduce another icon library.
 - UI labels and API error text are in Indonesian.
 
 ## TypeScript and Void gotchas

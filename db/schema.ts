@@ -21,7 +21,7 @@ export const items = sqliteTable('items', {
 
 // Stok tidak disimpan sebagai angka: stok = jumlah semua mutasi.
 // Query baca dan hitung saldo mutasi baru memakai moves.balance terakhir per item
-// (lihat src/api.server.ts); konsistensi balance vs SUM(qty) wajib dijaga.
+// (lihat src/server/queries.ts); konsistensi balance vs SUM(qty) wajib dijaga.
 export const moves = sqliteTable('moves', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   itemId: integer('item_id').notNull().references(() => items.id),

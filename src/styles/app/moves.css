@@ -1,0 +1,56 @@
+@layer components {
+
+/* ---------------------------------------------------------------------------
+   Mutasi page (form + recent list)
+   --------------------------------------------------------------------------- */
+.moves-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lg-app-gap);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .moves-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  }
+}
+.form-card {
+  min-width: 0;
+  overflow: hidden;
+}
+.form-card .card-head {
+  padding: var(--lg-card-pad-ui);
+  border-bottom: 1px solid var(--lg-hairline);
+}
+.form-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: var(--lg-card-pad-ui);
+}
+.form-card-body .move:first-child {
+  padding-top: 0;
+}
+.form-card-body .move:last-child {
+  padding-bottom: 0;
+}
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.form-actions .btn {
+  height: var(--lg-control-md);
+}
+@media (max-width: 479px) {
+  .form-actions {
+    flex-direction: column-reverse;
+  }
+  .form-actions .btn {
+    width: 100%;
+    height: var(--lg-control-lg);
+  }
+}
+
+}

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { defineSeed } from 'void/seed';
-import { hashPassword } from '../lib/auth';
+import { hashPassword } from '../src/server/auth';
 import type { batches, items, moves, users } from './schema';
 
 type NewItem = typeof items.$inferInsert;

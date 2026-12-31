@@ -1,4 +1,4 @@
-import type { User } from './lib/auth';
+import type { User } from './src/types/domain';
 
 declare module 'void' {
   interface CloudContextVariables {

@@ -1,0 +1,100 @@
+@layer components {
+
+/* ---------------------------------------------------------------------------
+   Laporan page
+   --------------------------------------------------------------------------- */
+.report-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.report-card {
+  overflow: hidden;
+}
+.report-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: end;
+  padding: var(--lg-card-pad-ui);
+}
+.report-bar .btn {
+  height: var(--lg-control-md);
+  width: 100%;
+}
+@media (min-width: 640px) {
+  .report-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .report-bar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    justify-content: start;
+  }
+  .report-bar .btn {
+    width: auto;
+    padding-inline: 1rem;
+  }
+}
+.report-hint {
+  padding: 0 var(--lg-card-pad-ui);
+  margin-top: -0.375rem;
+}
+.report-error {
+  padding: 0 var(--lg-card-pad-ui);
+  margin-top: 0.25rem;
+}
+.report-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.25rem var(--lg-card-pad-ui) var(--lg-card-pad-ui);
+}
+.report-empty {
+  padding: 0.5rem var(--lg-card-pad-ui) var(--lg-card-pad-ui);
+}
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@media (min-width: 768px) {
+  .report-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .report-summary--5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+.report-meta {
+  min-height: 1.25rem;
+}
+.report-table.recap-table {
+  min-width: 52rem;
+}
+.recap-table tfoot td {
+  border-top: 1px solid var(--lg-hairline-strong);
+  border-bottom: 0;
+  background: rgb(var(--lg-ink) / 0.03);
+  font-weight: 600;
+}
+.report-table {
+  min-width: 68rem;
+}
+.report-table .name-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 9rem;
+  max-width: 14rem;
+}
+.report-table .report-note {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 10rem;
+  max-width: 16rem;
+  color: rgb(var(--lg-ink-2));
+}
+
+}

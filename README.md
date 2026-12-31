@@ -2,6 +2,33 @@
 
 Inventory management dengan Void, Cloudflare Workers, dan D1.
 
+## Struktur proyek
+
+Mengikuti konvensi [Void](https://void.cloud/reference/structure) (root: `db/`, `env.ts`, `vite.config.ts`, `void.config.ts`, `tsconfig.json`, `types.d.ts`) dan SolidStart (entry `src/App.tsx`, `src/Document.tsx`, `src/start-middleware.ts`):
+
+```
+db/                  # schema Drizzle, seed lokal, migrations
+docs/                # DESIGN.md, screenshot, video tutorial (tidak di-deploy)
+scripts/             # lg-audit.mjs
+src/
+  App.tsx            # root UI: orkestrasi state + komposisi shell & halaman
+  Document.tsx       # shell SSR
+  start-middleware.ts
+  api/client.ts      # callServer() untuk memanggil server function
+  pages/             # DashboardPage, StockPage, MovesPage, MasterItemPage, ImportItemPage, ReportsPage, UsersPage, LoginPage
+  components/
+    layout/          # sidebar, toolbar, tabbar, sheet detail, dialog item, toast
+    ui/              # Icon, FilterInput, ItemCombobox, Select, MoveRow, StatusBadge, StockGauge
+    charts/          # TrendChart, HealthDonut, RankBars
+  hooks/             # useToast, useTheme, useStockColumns, useItemDetail, useItemManagement, useMoveForm, useReports, useAccounts
+  lib/               # constants, format, csv, ids
+  types/             # domain.ts (tipe + CATEGORIES/ROLES), api.ts (ServerResult)
+  server/            # *.server.ts (server functions) + helper server-only (auth, validation, http, time, queries, schemas)
+  styles/            # app.css (entry) + lg-tokens.css + lg-product.css + app/*.css per bagian
+```
+
+Detail arsitektur, aturan bisnis, dan catatan implementasi ada di `AGENTS.md` dan `SUMMARY.md`.
+
 ## Jalankan di komputer
 Butuh Node.js versi terbaru.
 
