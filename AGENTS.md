@@ -45,5 +45,14 @@ Login pertama memakai `APP_USER`/`APP_PASSWORD` dari `.env` dan menjadi SuperAdm
 - Fungsi autentikasi di `src/api.server.ts` membaca `sid` (token di-hash) dan memeriksa sesi aktif/kedaluwarsa. Query D1 pada framework handlers memakai primary terlebih dahulu secara default, sesuai integrasi Void, agar sesi yang dicabut langsung ditolak.
 - Setiap server function yang membaca/mengubah data wajib mengautentikasi pengguna dan memeriksa role/kategori di server; UI tidak menjadi batas keamanan.
 - Import mutasi di UI (`parseCsvRows`/`parseMoveImport`) hanya mengisi baris form dari CSV klien (maks. 50 baris, 256 KB); validasi stok, role opname, duplikat item, dan atomisitas tetap ditegakkan server saat `submitMove`.
+- Management item (tambah item, daftar master, import) ada di menu **Master Item** (`#master`; tab `Daftar Item` dan halaman `#import`), khusus SuperAdmin/Manager; halaman Stok tidak lagi punya tombol Tambah item. CSV import diparse di klien (`parseItemImport`, maks. 300 baris/256 KB), lalu server `importItems` memvalidasi ulang via `itemSchema`, menolak part no ganda/duplikat, dan insert atomik `db.batch` per 8 baris.
 - Jangan hapus `skipLibCheck` dari `tsconfig.json` (tipe Drizzle/Void gagal typecheck tanpa itu); `types.d.ts` harus ikut di `include`.
 - Setelah mengubah `db/schema.ts`: `npm run db:generate`, tinjau SQL migrasi, lalu `npm run db:migrate`. `items` punya field `supplier` (migrasi `20261231023021_condemned_franklin_richards.sql`); daftar Stok menampilkan kolom Supplier dan punya column toggle (kecuali Part No) yang disimpan di `localStorage["sims-stock-columns"]`.
+
+<!--injected-by-void-v1.22.0-->
+## Void
+
+- This project uses [Void](https://void.cloud), a full-stack Vite framework for Cloudflare Workers with file-based API routing, server-rendered pages, and typed backend services.
+- Use Void's CLI and typed APIs. Before working with Void, read the relevant Markdown docs in `node_modules/void/docs/`; start with `guide/quickstart.md` for setup and `reference/cli.md` for commands.
+
+<!--/injected-by-void-->

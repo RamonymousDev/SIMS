@@ -11,6 +11,7 @@ import {
   getRecentMoves,
   getReport,
   getStockRecap,
+  importItems as importItemsServer,
   login as loginUser,
   logout as logoutUser,
   saveAccount,
@@ -21,7 +22,7 @@ import './style.css';
 
 type Role = 'SuperAdmin' | 'Manager' | 'Leader' | 'Staff';
 type Category = 'FG' | 'HW' | 'RM' | 'SP';
-type PageId = 'dashboard' | 'items' | 'moves' | 'reports' | 'users';
+type PageId = 'dashboard' | 'items' | 'moves' | 'reports' | 'users' | 'master' | 'import';
 type MoveType = 'masuk' | 'keluar' | 'opname';
 type ToastTone = 'success' | 'danger' | 'info';
 
@@ -116,6 +117,17 @@ type Account = { username: string; role: Role; categories: string; active: numbe
 type Filters = Record<'partNo' | 'category' | 'name' | 'customer' | 'supplier' | 'model' | 'location' | 'stockMin' | 'stockMax' | 'status', string>;
 type DraftUser = { username: string; password: string; role: Role; categories: Category[]; active: boolean };
 type MoveLine = { itemId: number | ''; qty: string; id: number };
+type ItemImportRow = {
+  partNo: string;
+  name: string;
+  category: Category;
+  unit: string;
+  location: string;
+  customer: string;
+  supplier: string;
+  model: string;
+  minQty: number;
+};
 type ItemColumnKey = 'partNo' | 'category' | 'name' | 'customer' | 'supplier' | 'model' | 'location' | 'stock' | 'minQty' | 'position' | 'status';
 
 const CATEGORIES: Category[] = ['FG', 'HW', 'RM', 'SP'];
@@ -146,13 +158,27 @@ const CATEGORY_CHART_CLASS: Record<Category, string> = {
 };
 const TYPE_LABEL: Record<MoveType, string> = { masuk: 'Masuk', keluar: 'Keluar', opname: 'Opname' };
 const TYPE_TONE: Record<MoveType, string> = { masuk: 'success', keluar: '', opname: 'info' };
-const PAGES: { id: PageId; label: string; short: string; title: string; icon: string; badge?: boolean; admin?: boolean }[] = [
+const PAGES: {
+  id: PageId;
+  label: string;
+  short: string;
+  title: string;
+  icon: string;
+  badge?: boolean;
+  admin?: boolean;
+  manager?: boolean;
+  hideTab?: boolean;
+  hiddenNav?: boolean;
+}[] = [
   { id: 'dashboard', label: 'Dashboard', short: 'Dashboard', title: 'Dashboard', icon: 'grid' },
   { id: 'items', label: 'Stok', short: 'Stok', title: 'Stok', icon: 'archive', badge: true },
   { id: 'moves', label: 'Mutasi', short: 'Mutasi', title: 'Mutasi', icon: 'arrows' },
+  { id: 'master', label: 'Master Item', short: 'Master', title: 'Master Item', icon: 'archive', manager: true, hideTab: true },
+  { id: 'import', label: 'Import Item', short: 'Import', title: 'Import Item', icon: 'upload', manager: true, hideTab: true, hiddenNav: true },
   { id: 'reports', label: 'Laporan', short: 'Laporan', title: 'Laporan', icon: 'chart' },
   { id: 'users', label: 'Pengguna', short: 'Pengguna', title: 'Pengguna', icon: 'users', admin: true },
 ];
+const canManageItems = (role: Role | undefined) => role === 'SuperAdmin' || role === 'Manager';
 
 const paths: Record<string, string[]> = {
   grid: [
@@ -205,10 +231,22 @@ const todayStr = () => {
 const MAX_REPORT_DAYS = 92;
 const MAX_MOVE_LINES = 50;
 const MAX_IMPORT_BYTES = 256 * 1024;
+const MAX_ITEM_IMPORT_ROWS = 300;
 const MOVE_IMPORT_HEADERS = {
   part: ['part no', 'partno', 'part number', 'no part', 'nomor part', 'kode', 'kode item', 'kode barang', 'sku'],
   qty: ['qty', 'quantity', 'jumlah', 'kuantitas'],
   opnameQty: ['stok fisik', 'stok aktual', 'stok'],
+};
+const ITEM_IMPORT_HEADERS = {
+  part: ['part no', 'partno', 'part number', 'no part', 'nomor part', 'kode', 'kode item', 'kode barang', 'sku'],
+  name: ['nama', 'nama material', 'nama item', 'name', 'material'],
+  category: ['kategori', 'category', 'cat'],
+  unit: ['satuan', 'unit', 'uom'],
+  location: ['lokasi', 'lokasi rak', 'location'],
+  customer: ['customer', 'pelanggan'],
+  supplier: ['supplier', 'pemasok', 'vendor'],
+  model: ['model'],
+  minQty: ['stok minimum', 'minimum', 'min qty', 'minqty', 'min'],
 };
 const reportDayCount = (start: string, end: string) => {
   const [sy, sm, sd] = start.split('-').map(Number);
@@ -334,6 +372,70 @@ function parseMoveImport(text: string, type: MoveType, available: Item[]): { lin
   }
   return { lines };
 }
+function parseItemImport(text: string): { rows: ItemImportRow[] } | { error: string } {
+  const rows = parseCsvRows(text);
+  if (!rows.length) return { error: 'File CSV kosong.' };
+  const header = rows[0].map(normalHeader);
+  const findIndex = (aliases: string[]) => header.findIndex((value) => aliases.includes(value));
+  const partIndex = findIndex(ITEM_IMPORT_HEADERS.part);
+  const nameIndex = findIndex(ITEM_IMPORT_HEADERS.name);
+  const categoryIndex = findIndex(ITEM_IMPORT_HEADERS.category);
+  if (partIndex < 0 || nameIndex < 0 || categoryIndex < 0) {
+    return { error: 'Header CSV harus memuat kolom Part no, Nama, dan Kategori.' };
+  }
+  const optionalIndex = (aliases: string[]) => findIndex(aliases);
+  const unitIndex = optionalIndex(ITEM_IMPORT_HEADERS.unit);
+  const locationIndex = optionalIndex(ITEM_IMPORT_HEADERS.location);
+  const customerIndex = optionalIndex(ITEM_IMPORT_HEADERS.customer);
+  const supplierIndex = optionalIndex(ITEM_IMPORT_HEADERS.supplier);
+  const modelIndex = optionalIndex(ITEM_IMPORT_HEADERS.model);
+  const minQtyIndex = optionalIndex(ITEM_IMPORT_HEADERS.minQty);
+  const data = rows.slice(1);
+  if (!data.length) return { error: 'Tidak ada baris data di CSV.' };
+  if (data.length > MAX_ITEM_IMPORT_ROWS)
+    return { error: `Maksimal ${MAX_ITEM_IMPORT_ROWS} item per impor. Pecah file menjadi beberapa batch.` };
+  const seen = new Map<string, number>();
+  const errors: string[] = [];
+  const result: ItemImportRow[] = [];
+  data.forEach((row, index) => {
+    const rowNumber = index + 2;
+    const cell = (columnIndex: number) => columnIndex >= 0 ? (row[columnIndex] ?? '').trim() : '';
+    const partNo = cell(partIndex).toUpperCase();
+    const name = cell(nameIndex);
+    const categoryText = cell(categoryIndex).toUpperCase();
+    const unit = cell(unitIndex) || 'pcs';
+    const location = cell(locationIndex);
+    const customer = cell(customerIndex);
+    const supplier = cell(supplierIndex);
+    const model = cell(modelIndex);
+    const minQtyText = cell(minQtyIndex);
+    if (!partNo) return errors.push(`Baris ${rowNumber}: Part no kosong.`);
+    if (partNo.length > 80) return errors.push(`Baris ${rowNumber}: Part no maksimal 80 karakter.`);
+    if (!name) return errors.push(`Baris ${rowNumber}: Nama kosong.`);
+    if (name.length > 200) return errors.push(`Baris ${rowNumber}: Nama maksimal 200 karakter.`);
+    if (!CATEGORIES.includes(categoryText as Category)) {
+      return errors.push(`Baris ${rowNumber}: Kategori "${cell(categoryIndex)}" tidak valid (gunakan FG, HW, RM, atau SP).`);
+    }
+    if (unit.length > 20) return errors.push(`Baris ${rowNumber}: Satuan maksimal 20 karakter.`);
+    if (location.length > 120 || customer.length > 120 || supplier.length > 120) {
+      return errors.push(`Baris ${rowNumber}: Customer, Supplier, atau Lokasi maksimal 120 karakter.`);
+    }
+    if (model.length > 80) return errors.push(`Baris ${rowNumber}: Model maksimal 80 karakter.`);
+    if (minQtyText !== '' && !/^\d+$/.test(minQtyText)) {
+      return errors.push(`Baris ${rowNumber}: Stok minimum harus bilangan bulat 0 atau lebih.`);
+    }
+    const minQty = minQtyText === '' ? 0 : Number(minQtyText);
+    if (!Number.isInteger(minQty) || minQty > 1e9) return errors.push(`Baris ${rowNumber}: Stok minimum terlalu besar.`);
+    if (seen.has(partNo)) return errors.push(`Baris ${rowNumber}: Part no ${partNo} ganda dengan baris ${seen.get(partNo)}.`);
+    seen.set(partNo, rowNumber);
+    result.push({ partNo, name, category: categoryText as Category, unit, location, customer, supplier, model, minQty });
+  });
+  if (errors.length) {
+    const extra = errors.length > 5 ? ` (+${errors.length - 5} kesalahan lain)` : '';
+    return { error: `${errors.slice(0, 5).join(' ')}${extra}` };
+  }
+  return { rows: result };
+}
 const isLow = (item: Item) => item.stock < item.minQty;
 const typeLabel = (type: MoveType) => TYPE_LABEL[type] ?? type;
 const attentionStatusLabel = (status: AttentionItem['status']) =>
@@ -368,6 +470,11 @@ export default function App() {
   const [columnPanelOpen, setColumnPanelOpen] = createSignal(false);
   const [loginError, setLoginError] = createSignal('');
   const [itemError, setItemError] = createSignal('');
+  const [masterSearch, setMasterSearch] = createSignal('');
+  const [itemImportRows, setItemImportRows] = createSignal<ItemImportRow[]>([]);
+  const [itemImportFileName, setItemImportFileName] = createSignal('');
+  const [itemImportError, setItemImportError] = createSignal('');
+  const [itemImporting, setItemImporting] = createSignal(false);
   const [moveError, setMoveError] = createSignal('');
   const [userError, setUserError] = createSignal('');
   const [userErrorOk, setUserErrorOk] = createSignal(false);
@@ -403,12 +510,23 @@ export default function App() {
   let sheetRef: HTMLElement | undefined;
   let navToggle: HTMLButtonElement | undefined;
   let moveImportInput: HTMLInputElement | undefined;
+  let itemImportInput: HTMLInputElement | undefined;
   let sheetTrigger: HTMLElement | null = null;
 
   const sheetOpen = () => selectedItem() !== null;
   const sidebarInert = () => sheetOpen() || (compactNav() && !navOpen());
   const contentInert = () => sheetOpen() || (compactNav() && navOpen());
-  const visiblePages = createMemo(() => PAGES.filter((entry) => !entry.admin || me()?.role === 'SuperAdmin'));
+  const visiblePages = createMemo(() => PAGES.filter((entry) =>
+    !entry.hiddenNav &&
+    (!entry.admin || me()?.role === 'SuperAdmin') &&
+    (!entry.manager || canManageItems(me()?.role))));
+  const masterItems = createMemo(() => {
+    const query = masterSearch().trim().toLowerCase();
+    if (!query) return items();
+    return items().filter((item) =>
+      [item.partNo, item.name, item.category, item.supplier, item.customer, item.model, item.location]
+        .some((value) => value.toLowerCase().includes(query)));
+  });
   const allowedCategories = createMemo(() => {
     const user = me();
     if (!user) return CATEGORIES;
@@ -532,8 +650,15 @@ export default function App() {
     setAccounts(await callServer(getAccounts()));
   }
 
+  function canOpenPage(entry: (typeof PAGES)[number] | undefined) {
+    if (!entry) return false;
+    if (entry.admin && me()?.role !== 'SuperAdmin') return false;
+    if (entry.manager && !canManageItems(me()?.role)) return false;
+    return true;
+  }
+
   function go(next: PageId) {
-    if (next === 'users' && me()?.role !== 'SuperAdmin') next = 'dashboard';
+    if (!canOpenPage(PAGES.find((entry) => entry.id === next))) next = 'dashboard';
     setNavOpen(false);
     setPage(next);
     if (window.location.hash !== `#${next}`) window.location.hash = next;
@@ -541,8 +666,7 @@ export default function App() {
 
   function routeFromHash(): PageId {
     const candidate = window.location.hash.slice(1) as PageId;
-    const valid = PAGES.some((entry) => entry.id === candidate);
-    const next = valid && (candidate !== 'users' || me()?.role === 'SuperAdmin') ? candidate : 'dashboard';
+    const next = canOpenPage(PAGES.find((entry) => entry.id === candidate)) ? candidate : 'dashboard';
     setPage(next);
     if (next !== candidate && window.location.hash) window.history.replaceState(null, '', '#dashboard');
     return next;
@@ -558,7 +682,7 @@ export default function App() {
     if (!me()) return;
     if (next === 'dashboard') {
       await loadDashboard();
-    } else if (next === 'items') {
+    } else if (next === 'items' || next === 'master') {
       await loadItems();
     } else if (next === 'moves') {
       await Promise.all([loadItems(), loadRecentMoves()]);
@@ -654,6 +778,71 @@ export default function App() {
     const header = moveType() === 'opname' ? ['Part no', 'Stok fisik'] : ['Part no', 'Qty'];
     downloadCsv(`template-mutasi-${moveType()}.csv`, [header]);
     notify('Template CSV diunduh.');
+  }
+
+  function downloadItemTemplate() {
+    downloadCsv('template-import-item.csv', [[
+      'Part no', 'Nama', 'Kategori', 'Satuan', 'Customer', 'Supplier', 'Model', 'Lokasi', 'Stok minimum',
+    ]]);
+    notify('Template import item diunduh.');
+  }
+
+  function clearItemImport() {
+    setItemImportRows([]);
+    setItemImportFileName('');
+    setItemImportError('');
+  }
+
+  async function handleItemImport(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      const message = 'Ukuran file CSV maksimal 256 KB.';
+      clearItemImport();
+      setItemImportError(message);
+      notify(message, 'danger');
+      return;
+    }
+    try {
+      const result = parseItemImport(await file.text());
+      if ('error' in result) {
+        clearItemImport();
+        setItemImportError(result.error);
+        notify(result.error, 'danger');
+        return;
+      }
+      setItemImportRows(result.rows);
+      setItemImportFileName(file.name);
+      setItemImportError('');
+      notify(`${result.rows.length} item siap diimpor. Periksa pratinjau lalu klik Import.`, 'info');
+    } catch {
+      const message = 'File tidak dapat dibaca. Pastikan formatnya CSV.';
+      clearItemImport();
+      setItemImportError(message);
+      notify(message, 'danger');
+    }
+  }
+
+  async function submitItemImport() {
+    const rows = itemImportRows();
+    if (!rows.length) return notify('Pilih file CSV berisi daftar item terlebih dahulu.', 'danger');
+    if (itemImporting()) return;
+    setItemImporting(true);
+    setItemImportError('');
+    try {
+      const result = await callServer(importItemsServer({ rows }));
+      clearItemImport();
+      await Promise.all([loadItems(), loadDashboard()]);
+      notify(`${result.imported} item berhasil diimpor.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Item gagal diimpor.';
+      setItemImportError(message);
+      notify(message, 'danger');
+    } finally {
+      setItemImporting(false);
+    }
   }
 
   function reportRangeError(): string | null {
@@ -782,7 +971,10 @@ export default function App() {
       const current = await callServer(getCurrentUser());
       setMe(current);
       const initialPage = window.location.hash.slice(1) as PageId;
-      const next = PAGES.some((entry) => entry.id === initialPage) && (initialPage !== 'users' || current.role === 'SuperAdmin')
+      const initialEntry = PAGES.find((entry) => entry.id === initialPage);
+      const next = initialEntry
+        && (!initialEntry.admin || current.role === 'SuperAdmin')
+        && (!initialEntry.manager || canManageItems(current.role))
         ? initialPage : 'dashboard';
       setPage(next);
       await Promise.all([loadItems(), loadDashboard()]);
@@ -1053,7 +1245,7 @@ export default function App() {
                 <For each={visiblePages()}>
                   {(entry) => (
                     <li>
-                      <button type="button" class="lg-sidebar__item nav-item" data-page={entry.id} aria-current={page() === entry.id ? 'page' : undefined} onClick={() => go(entry.id)}>
+                      <button type="button" class="lg-sidebar__item nav-item" data-page={entry.id} aria-current={page() === entry.id || (entry.id === 'master' && page() === 'import') ? 'page' : undefined} onClick={() => go(entry.id)}>
                         <Icon name={entry.icon} />
                         <span class="lg-sidebar__label nav-label">{entry.label}</span>
                         <Show when={entry.badge}><span class="lg-sidebar__badge text-ui-subhead tabular text-ink-2">{items().length}</span></Show>
@@ -1274,6 +1466,41 @@ export default function App() {
                 </Show>
               </section>
 
+              <section class="page" aria-label="Master Item" hidden={page() !== 'master' || !canManageItems(me()?.role)}>
+                <div class="page-heading"><p class="text-ui-callout text-ink-2">Kelola master data item: tambah item baru atau impor daftar item dari CSV.</p></div>
+                <div class="report-tabs" role="group" aria-label="Menu master item">
+                  <button type="button" class="btn btn-accent btn-sm" aria-pressed="true">Daftar Item</button>
+                  <button type="button" class="btn btn-secondary btn-sm" aria-pressed="false" onClick={() => go('import')}><Icon name="upload" class="icon icon-sm" /> Import Item</button>
+                </div>
+                <section class="lg-ui-card table-card" aria-labelledby="masterTitle">
+                  <div class="table-head">
+                    <div><h3 class="text-ui-title-3" id="masterTitle">Master Item</h3><p class="text-ui-caption text-ink-2">{masterItems().length} dari {items().length} item</p></div>
+                    <div class="table-tools master-tools">
+                      <div class="lg-ui-input master-search"><Icon name="search" class="icon icon-sm" /><input type="search" aria-label="Cari item master" placeholder="Cari part no, nama, supplier..." value={masterSearch()} onInput={(event) => setMasterSearch(event.currentTarget.value)} /></div>
+                      <button type="button" class="btn btn-accent" onClick={openItemForm}><Icon name="plus" class="icon icon-sm" /> Tambah item</button>
+                    </div>
+                  </div>
+                  <div class="lg-table__scroll"><table class="lg-table master-table">
+                    <thead><tr><th>Part No</th><th>Nama</th><th>Kategori</th><th>Satuan</th><th>Customer</th><th>Supplier</th><th>Model</th><th>Lokasi</th><th data-align="end">Stok minimum</th></tr></thead>
+                    <tbody>
+                      <Show when={masterItems().length} fallback={<tr><td colspan="9" class="empty-cell"><div class="empty"><Icon name="search" class="empty-icon" /><h3 class="text-ui-title-3">{items().length ? 'Tidak ada item yang cocok' : 'Belum ada item'}</h3><p class="text-ui-callout text-ink-2">{items().length ? 'Ubah kata kunci pencarian.' : 'Tambahkan item pertama atau impor daftar item dari CSV.'}</p><Show when={!items().length}><div class="master-empty-actions"><button type="button" class="btn btn-secondary" onClick={() => go('import')}><Icon name="upload" class="icon icon-sm" /> Import Item</button><button type="button" class="btn btn-accent" onClick={openItemForm}>Tambah item</button></div></Show></div></td></tr>}>
+                        <For each={masterItems()}>{(item) => <tr>
+                          <td><strong>{item.partNo}</strong></td>
+                          <td class="name-cell" title={item.name}>{item.name}</td>
+                          <td><span class="cat-badge">{item.category}</span></td>
+                          <td>{item.unit}</td>
+                          <td title={item.customer}>{item.customer || '—'}</td>
+                          <td title={item.supplier}>{item.supplier || '—'}</td>
+                          <td title={item.model}>{item.model || '—'}</td>
+                          <td title={item.location}>{item.location || '—'}</td>
+                          <td class="tabular" data-align="end">{fmt(item.minQty)}</td>
+                        </tr>}</For>
+                      </Show>
+                    </tbody>
+                  </table></div>
+                </section>
+              </section>
+
               <section class="page" aria-label="Stok" hidden={page() !== 'items'}>
                 <div class="page-heading"><p class="text-ui-callout text-ink-2">{visibleItems().length} dari {items().length} item</p></div>
                 <section class="lg-ui-card table-card" aria-labelledby="itemsTitle">
@@ -1282,7 +1509,6 @@ export default function App() {
                     <div class="table-tools">
                       <Show when={Object.values(filters()).some(Boolean)}><button type="button" class="btn btn-secondary btn-sm" onClick={() => setFilters(emptyFilters())}>Reset filter</button></Show>
                       <button type="button" class="btn btn-secondary btn-sm" aria-expanded={columnPanelOpen() ? 'true' : 'false'} aria-controls="stockColumns" onClick={() => setColumnPanelOpen((open) => !open)}><Icon name="columns" class="icon icon-sm" /> Kolom</button>
-                      <Show when={['SuperAdmin', 'Manager'].includes(me()?.role ?? '')}><button type="button" class="btn btn-secondary" onClick={openItemForm}><Icon name="plus" class="icon icon-sm" /> Tambah item</button></Show>
                     </div>
                   </div>
                   <Show when={columnPanelOpen()}>
@@ -1324,7 +1550,7 @@ export default function App() {
                       <Show when={isColumnVisible('status')}><th class="col-status"><div class="select-wrap"><select class="col-filter" aria-label="Filter status stok" value={filters().status} onChange={(event) => updateFilter('status', event.currentTarget.value)}><option value="">Semua</option><option value="low">Rendah</option><option value="safe">Aman</option></select><Icon name="chevron" class="icon icon-sm chevron" /></div></th></Show>
                     </tr>
                   </thead><tbody>
-                    <Show when={visibleItems().length} fallback={<tr><td colspan={visibleColumnCount()} class="empty-cell"><div class="empty"><Icon name="search" class="empty-icon" /><h3 class="text-ui-title-3">{items().length ? 'Tidak ada item yang cocok' : 'Belum ada item'}</h3><p class="text-ui-callout text-ink-2">{items().length ? 'Ubah atau hapus filter untuk melihat item lain.' : 'Tambahkan item pertama untuk mulai mencatat stok.'}</p><Show when={!items().length && ['SuperAdmin', 'Manager'].includes(me()?.role ?? '')}><button type="button" class="btn btn-accent" onClick={openItemForm}>Tambah item</button></Show></div></td></tr>}>
+                    <Show when={visibleItems().length} fallback={<tr><td colspan={visibleColumnCount()} class="empty-cell"><div class="empty"><Icon name="search" class="empty-icon" /><h3 class="text-ui-title-3">{items().length ? 'Tidak ada item yang cocok' : 'Belum ada item'}</h3><p class="text-ui-callout text-ink-2">{items().length ? 'Ubah atau hapus filter untuk melihat item lain.' : canManageItems(me()?.role) ? 'Tambahkan item melalui menu Master Item.' : 'Hubungi Manager atau SuperAdmin untuk menambahkan item.'}</p></div></td></tr>}>
                       <For each={visibleItems()}>{(item) => <tr class={isLow(item) ? 'low' : ''}>
                         <td class="col-part"><button type="button" class="part" onClick={(event) => void openItem(item, event.currentTarget)}>{item.partNo}</button></td>
                         <Show when={isColumnVisible('category')}><td class="col-cat"><span class="cat-badge">{item.category}</span></td></Show>
@@ -1446,6 +1672,45 @@ export default function App() {
                 </section>
               </section>
 
+              <section class="page" aria-label="Import Item" hidden={page() !== 'import' || !canManageItems(me()?.role)}>
+                <div class="page-heading"><p class="text-ui-callout text-ink-2">Impor daftar item baru dari file CSV sebelum mulai mencatat stok.</p></div>
+                <div class="report-tabs" role="group" aria-label="Menu master item">
+                  <button type="button" class="btn btn-secondary btn-sm" aria-pressed="false" onClick={() => go('master')}>Daftar Item</button>
+                  <button type="button" class="btn btn-accent btn-sm" aria-pressed="true"><Icon name="upload" class="icon icon-sm" /> Import Item</button>
+                </div>
+                <section class="lg-ui-card form-card item-import-card" aria-labelledby="itemImportTitle">
+                  <div class="card-head"><div><h3 class="text-ui-title-3" id="itemImportTitle">Import daftar item</h3><p class="text-ui-caption text-ink-2">Unggah CSV, periksa pratinjau, lalu impor sekaligus.</p></div><button type="button" class="btn btn-secondary btn-sm" onClick={downloadItemTemplate}><Icon name="upload" class="icon icon-sm" /> Unduh template</button></div>
+                  <div class="form-card-body">
+                    <div class="move-import">
+                      <div class="move-import-actions">
+                        <button type="button" class="btn btn-secondary" onClick={() => itemImportInput?.click()} disabled={itemImporting()}><Icon name="upload" class="icon icon-sm" /> Pilih file CSV</button>
+                        <Show when={itemImportFileName()}><span class="text-ui-caption text-ink-2 truncate">{itemImportFileName()}</span></Show>
+                        <input ref={itemImportInput} class="visually-hidden" type="file" accept=".csv,text/csv" aria-label="Pilih file CSV daftar item" tabindex="-1" onChange={(event) => void handleItemImport(event)} />
+                      </div>
+                      <p class="move-import-hint text-ui-caption text-ink-2">Kolom wajib: <strong>Part no</strong>, <strong>Nama</strong>, <strong>Kategori</strong> (FG/HW/RM/SP). Opsional: Satuan, Customer, Supplier, Model, Lokasi, Stok minimum. Maks. {MAX_ITEM_IMPORT_ROWS} baris.</p>
+                    </div>
+                    <Show when={itemImportError()}><p class="error" role="alert">{itemImportError()}</p></Show>
+                    <Show when={itemImportRows().length > 0} fallback={<p class="empty-inline text-ui-callout text-ink-2">Belum ada file yang dipilih. Unduh template untuk melihat format kolom.</p>}>
+                      <div class="item-import-preview">
+                        <div class="item-import-preview-head">
+                          <span class="text-ui-callout"><strong>{itemImportRows().length}</strong> item siap diimpor</span>
+                          <div class="item-import-preview-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" onClick={clearItemImport} disabled={itemImporting()}>Batal</button>
+                            <button type="button" class="btn btn-accent" onClick={() => void submitItemImport()} disabled={itemImporting()}>{itemImporting() ? 'Mengimpor…' : `Import ${itemImportRows().length} item`}</button>
+                          </div>
+                        </div>
+                        <div class="lg-table__scroll item-import-table-scroll">
+                          <table class="lg-table item-import-table">
+                            <thead><tr><th>Part No</th><th>Nama</th><th>Kategori</th><th>Satuan</th><th>Customer</th><th>Supplier</th><th>Model</th><th>Lokasi</th><th data-align="end">Stok minimum</th></tr></thead>
+                            <tbody><For each={itemImportRows()}>{(row) => <tr><td><strong>{row.partNo}</strong></td><td class="name-cell">{row.name}</td><td><span class="cat-badge">{row.category}</span></td><td>{row.unit}</td><td>{row.customer || '—'}</td><td>{row.supplier || '—'}</td><td>{row.model || '—'}</td><td>{row.location || '—'}</td><td class="tabular" data-align="end">{fmt(row.minQty)}</td></tr>}</For></tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </Show>
+                  </div>
+                </section>
+              </section>
+
               <section class="page" aria-label="Pengguna" hidden={page() !== 'users' || me()?.role !== 'SuperAdmin'}>
                 <div class="page-heading"><p class="text-ui-callout text-ink-2">Kelola akun, role, status, dan kategori akses pengguna.</p></div>
                 <div class="users-grid">
@@ -1472,7 +1737,7 @@ export default function App() {
             </main>
           </div>
 
-          <nav class="lg-tabbar lg-glass" aria-label="Navigasi halaman" inert={contentInert()}><For each={visiblePages()}>{(entry) => <button type="button" class="lg-tabbar__tab lg-press" aria-current={page() === entry.id ? 'page' : undefined} onClick={() => go(entry.id)}><Icon name={entry.icon} /><span>{entry.short}</span></button>}</For></nav>
+          <nav class="lg-tabbar lg-glass" aria-label="Navigasi halaman" inert={contentInert()}><For each={visiblePages().filter((entry) => !entry.hideTab)}>{(entry) => <button type="button" class="lg-tabbar__tab lg-press" aria-current={page() === entry.id || (entry.id === 'master' && page() === 'import') ? 'page' : undefined} onClick={() => go(entry.id)}><Icon name={entry.icon} /><span>{entry.short}</span></button>}</For></nav>
 
           <Show when={selectedItem()}>
             {(item) => <>

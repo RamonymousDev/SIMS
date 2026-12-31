@@ -363,7 +363,8 @@ Semua fungsi diekspor dengan direktif `'use server'`; input tidak tepercaya diva
 | `submitMove(input)` | sesi + akses tiap item; opname bukan Staff | `{ key, type, note?, lines: [{ itemId, qty }] }` | `{ ok: true, replay?: true }`; lihat §10 |
 | `getReport(input)` | sesi | `{ start, end? }` | `{ start, end, rows[], summary: { count, masuk, keluar, opname } }` terfilter kategori; lihat §11 |
 | `getStockRecap(input)` | sesi | `{ start, end? }` | `{ start, end, rows[], summary: { itemCount, opening, masuk, keluar, opname, ending } }` per item terfilter kategori; lihat §11 |
-| `getAccounts()` | `SuperAdmin` | — | `{ username, role, categories, active }[]` (tanpa hash/id) |
+| `importItems(input)` | `SuperAdmin`/`Manager` | `{ rows: [{ partNo, name, category, unit?, location?, customer?, supplier?, model?, minQty? }] }` | `{ ok: true, imported }`; maks. 300 item, atomik via `db.batch` (chunk 8 baris), tolak part no ganda/duplikat existing; lihat halaman Import Item |
+| `getAccounts()` | `SuperAdmin` | - | `{ username, role, categories, active }[]` (tanpa hash/id) |
 | `saveAccount(input)` | `SuperAdmin` | `{ username, password?, role, categories?, active }` | `{ ok: true }`; upsert + revoke sesi bila perlu |
 
 Detail tipe baris:
@@ -470,7 +471,7 @@ Di UI (`src/App.tsx`):
 - `LoginView` memanggil `submitLogin` di `App` → `login()` → `getCurrentUser()` → set state → memuat items+dashboard (+ akun jika `#users` & SuperAdmin, + recent moves jika `#moves`).
 
 ### Routing hash
-- Halaman: `dashboard`, `items`, `moves`, `reports`, `users` (konstanta `PAGES`; `users` bertanda `admin: true`).
+- Halaman: `dashboard`, `items`, `moves`, `reports`, `users`, `master`, `import` (konstanta `PAGES`; `users` bertanda `admin: true`; `master`/`import` bertanda `manager: true`, `hideTab: true`, dan `import` `hiddenNav: true` sehingga sidebar hanya menampilkan menu **Master Item** untuk SuperAdmin/Manager; `#import` diakses dari tab di dalam Master Item).
 - `go(next)`: tolak `users` untuk non-SuperAdmin → `setNavOpen(false)` → `setPage(next)` → set `window.location.hash`.
 - `routeFromHash(): PageId`: validasi hash, batasi `users` hanya SuperAdmin, fallback `dashboard` dengan `history.replaceState`; mengembalikan halaman tujuan.
 - `hashchange` handler: `const next = routeFromHash(); void refreshPageData(next);` — penting: selalu kirim `next` eksplisit karena `page()` belum tentu sudah ter-flush.
@@ -502,16 +503,21 @@ Di UI (`src/App.tsx`):
    - Baris filter di header tabel (`thead`): `partNo`, `category` (opsi hanya `allowedCategories()`), `name`, `customer`, `supplier`, `model`, `location`, rentang `stockMin`–`stockMax`, `status` (`low`/`safe`). Semua filter dijalankan **client-side** lewat memo `visibleItems` atas data `items()` yang sudah terotorisasi server.
    - Klik part no → `openItem(item, trigger)` → sheet detail: chip Customer/Supplier/Model/Lokasi, statistik Stok/Minimum/Status, riwayat mutasi (`getItemHistory`, maks. 50).
    - Dialog "Tambah item" memakai native `<dialog>` (`showModal()`), field: partNo, category, name, customer, supplier, model, location, unit (pcs/sheet/kg/coil), minQty. Submit → `createItem` → reset form + reload items/dashboard + toast.
-3. **Mutasi (`moves`)**
+3. **Master Item (`master`) & Import Item (`import`) — khusus SuperAdmin/Manager**
+   - Menu sidebar **Master Item** (`#master`) berisi tab **Daftar Item** dan **Import Item**; halaman Stok tidak lagi memiliki tombol Tambah item.
+   - Daftar Item: pencarian client-side (part no, nama, kategori, supplier, customer, model, lokasi), tabel 9 kolom master (Part No, Nama, Kategori, Satuan, Customer, Supplier, Model, Lokasi, Stok minimum), tombol **Tambah item** (membuka dialog tambah item).
+   - Import Item (`#import`): upload CSV, pratinjau tabel, lalu tombol **Import N item**; tersedia **Unduh template** (`template-import-item.csv`).
+   - Kolom wajib: Part no, Nama, Kategori (FG/HW/RM/SP); opsional: Satuan (default pcs), Customer, Supplier, Model, Lokasi, Stok minimum (integer >= 0); maks. 300 baris / 256 KB; part no ganda dalam file atau yang sudah ada ditolak; import atomik di server dan tidak auto-submit; setelah sukses reload items+dashboard dan toast jumlah item.
+4. **Mutasi (`moves`)**
    - Form: jenis (`masuk`/`keluar`/`opname`; opsi opname `disabled` untuk Staff), keterangan (max 200), baris dinamis (maks. 50; select item menampilkan `partNo, name (stok unit)`, qty `step=1` `inputmode=numeric` min 0 untuk opname / 1 untuk masuk-keluar, tombol hapus baris; minimal 1 baris), tombol "Tambah baris", "Bersihkan", "Simpan mutasi". Qty non-integer ditolak juga di client sebelum request.
    - Panel Import CSV di atas baris item: tombol "Import CSV" (input file tersembunyi, accept `.csv,text/csv`) dan "Unduh template"; hint format berubah sesuai jenis (`Qty` untuk masuk/keluar, `Stok fisik` untuk opname) dan menyebut "Hanya bilangan bulat (tanpa desimal)". Impor sukses mengganti `lines` dengan hasil parse, mereset `batchKey`, dan menampilkan toast `info`; error ditampilkan inline di `moveError` sekaligus toast `danger`.
    - Panel "Mutasi terbaru": 12 transaksi terakhir (`getRecentMoves(12)`).
-4. **Laporan (`reports`)**
+5. **Laporan (`reports`)**
    - Dua tab (`reportMode`): **Rekap Stok** (default) dan **Mutasi**; tombol tab memakai `aria-pressed`, berpindah tab otomatis memuat data tab tersebut dengan rentang tanggal aktif.
    - Form tanggal mulai (default hari ini) & akhir opsional; tombol "Tampilkan rekap"/"Tampilkan laporan", "Unduh CSV" (disabled bila data tab aktif belum ada); hint cut-off 07.30 WIB, error. Rentang > 92 hari ditolak di client (`reportDayCount`) dan server.
    - **Rekap Stok**: 5 kartu ringkasan (Stock Awal, Masuk, Keluar, Opname, Stock Akhir); meta rentang + cut-off 07.30 WIB + rumus `Stock Akhir = Stock Awal + Masuk − Keluar + Opname`; tabel 9 kolom (Part No, Nama, Kategori, Satuan, Stock Awal, Masuk, Keluar, Opname, Stock Akhir) + baris Total; Opname bertanda (`+`/`−`), Masuk/Keluar tanpa tanda bila 0.
    - **Mutasi**: ringkasan Baris mutasi, Masuk, Keluar, Opname; meta rentang tanggal; tabel 11 kolom (Waktu, Part No, Nama, Kategori, Customer, Model, Jenis, Qty, Saldo, Keterangan, User).
-5. **Pengguna (`users`, SuperAdmin)**
+6. **Pengguna (`users`, SuperAdmin)**
    - Kartu daftar akun (klik akun → isi form edit) dengan badge Aktif/Nonaktif.
    - Kartu form: username, password baru (min 8, kosongkan jika tetap), role (Staff/Leader/Manager/SuperAdmin), checkbox aktif, checkbox kategori Staff (wajib 1–2) atau Leader (opsional; kosong = semua), tombol Bersihkan/Simpan akun; pesan sukses/error.
 

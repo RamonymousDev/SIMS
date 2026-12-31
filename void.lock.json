@@ -1,6 +1,7 @@
 {
   "version": 1,
   "source": {
+    "name": "kartu-stok",
     "ratelimits": [
       {
         "name": "LOGIN_IP_LIMITER",
@@ -39,7 +40,9 @@
         }
       }
     ],
-    "compatibility_date": "2026-03-24"
+    "compatibility_date": "2026-03-24",
+    "account_id": "6c25fedf1982e2d3e881ea907d66fb62",
+    "name": "kartu-stok"
   },
-  "text": "{\n  \"ratelimits\": [\n    {\n      \"name\": \"LOGIN_IP_LIMITER\",\n      \"namespace_id\": \"1001\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"LOGIN_USER_LIMITER\",\n      \"namespace_id\": \"1002\",\n      \"simple\": {\n        \"limit\": 10,\n        \"period\": 60\n      }\n    }\n  ],\n  \"compatibility_date\": \"2026-03-24\"\n}\n"
+  "text": "{\n  \"ratelimits\": [\n    {\n      \"name\": \"LOGIN_IP_LIMITER\",\n      \"namespace_id\": \"1001\",\n      \"simple\": {\n        \"limit\": 30,\n        \"period\": 60\n      }\n    },\n    {\n      \"name\": \"LOGIN_USER_LIMITER\",\n      \"namespace_id\": \"1002\",\n      \"simple\": {\n        \"limit\": 10,\n        \"period\": 60\n      }\n    }\n  ],\n  \"compatibility_date\": \"2026-03-24\",\n  \"account_id\": \"6c25fedf1982e2d3e881ea907d66fb62\",\n  \"name\": \"kartu-stok\"\n}\n"
 }

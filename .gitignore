@@ -7,3 +7,7 @@ dist
 login-state.yml
 mobile-reports.yml
 mobile-users.yml
+.wrangler
+.env.*
+*.tsbuildinfo
+.DS_Store
