@@ -1,5 +1,6 @@
 import { For, Show } from 'solid-js';
 import { isPageActive, type AppPage } from '../../lib/constants';
+import type { AppModule } from '../../modules/registry';
 import type { PageId, User } from '../../types/domain';
 import { Icon } from '../ui/Icon';
 
@@ -7,10 +8,13 @@ export function AppSidebar(props: {
   me: User | null;
   page: PageId;
   pages: AppPage[];
+  modules: AppModule[];
+  activeModuleSlug: string | null;
   itemCount: number;
   inert: boolean;
   sidebarRef: (element: HTMLElement) => void;
   onNavigate: (page: PageId) => void;
+  onNavigateModule: (slug: string) => void;
   onCloseNav: (restoreFocus?: boolean) => void;
   onLogout: () => void;
 }) {
@@ -40,6 +44,21 @@ export function AppSidebar(props: {
             )}
           </For>
         </ul>
+        <Show when={props.modules.length}>
+          <div class="lg-sidebar__section-title sidebar-section-gap">Modul</div>
+          <ul class="sidebar-list">
+            <For each={props.modules}>
+              {(module) => (
+                <li>
+                  <button type="button" class="lg-sidebar__item nav-item module-nav-item" data-module={module.slug} aria-current={props.page === 'module' && props.activeModuleSlug === module.slug ? 'page' : undefined} onClick={() => props.onNavigateModule(module.slug)}>
+                    <Icon name={module.icon} />
+                    <span class="lg-sidebar__label nav-label">{module.label}</span>
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
       </nav>
       <div class="sidebar-footer">
         <div class="account">

@@ -82,12 +82,13 @@ Struktur mengikuti konvensi Void (root: `db/`, `env.ts`, `vite.config.ts`, `void
 │  ├─ Document.tsx            # shell SSR (<html lang="id" data-theme="light">, <title>SIMS</title>)
 │  ├─ start-middleware.ts     # nonce CSP + header keamanan + no-store /_server/*
 │  ├─ pages/                  # satu file per halaman (Dashboard, Stok, Mutasi, MasterItem, ImportItem, Laporan, Pengguna, Audit, Login)
+│  ├─ modules/                # registry modul kategori + ModuleHost + fg/ (FgModule, types, server/fg.server.ts)
 │  ├─ components/
 │  │  ├─ layout/              # AppSidebar, AppToolbar, AppTabbar, ItemDetailSheet, ItemFormDialog, Toast
 │  │  ├─ ui/                  # Icon, FilterInput, ItemCombobox, Select, MoveRow, StatusBadge, StockGauge
 │  │  └─ charts/              # TrendChart, HealthDonut, RankBars
 │  ├─ hooks/                  # useToast, useTheme, useStockColumns, useItemDetail, useItemManagement, useMoveForm, useReports, useAccounts, useAuditLogs
-│  ├─ lib/                    # constants (PAGES, ITEM_COLUMNS, dll.), format, csv, ids, popover (posisi panel dropdown)
+│  ├─ lib/                    # constants (PAGES, ITEM_COLUMNS, dll.), access (allowed/canOperateCategory), format, csv, ids, popover (posisi panel dropdown)
 │  ├─ types/                  # domain.ts (tipe + CATEGORIES/ROLES) dan api.ts (ServerResult)
 │  ├─ api/client.ts           # callServer(): unwrap ServerResult / throw Error(status)
 │  ├─ server/
@@ -287,13 +288,13 @@ File: `src/server/auth.ts`, `src/server/http.ts`, `src/server/auth.server.ts`, `
 ### Konstanta & helper (`src/server/auth.ts`; konstanta/tipe dasar di `src/types/domain.ts`)
 - `CATEGORIES = ['FG','HW','RM','SP']`
 - `ROLES = ['SuperAdmin','Manager','Leader','Staff']`
-- `FULL_ACCESS_ROLES = ['SuperAdmin','Manager','Leader']`; Leader dengan `categories` terisi dibatasi ke kategori tersebut (kosong = penuh)
+- `FULL_ACCESS_ROLES = ['SuperAdmin','Manager']`; Leader wajib punya minimal 1 kategori (1–4 kategori unik) dan akses operasinya hanya kategori tersebut. `allowed()` ada di `src/lib/access.ts` (di-re-export `src/server/auth.ts`), bersama `canOperateCategory()` untuk modul.
 - `SESSION_COOKIE = 'sid'`
 - `SESSION_TTL_MS = 12 * 60 * 60 * 1000` (12 jam)
 - `allowed(user, category)`:
   - kategori harus salah satu dari `CATEGORIES`;
   - `Staff`: `categories` (dipisah koma) harus berisi 1–2 kategori dan memuat `category`;
-  - `Leader`: jika `categories` terisi, kategori harus ada di daftar; jika kosong, akses penuh;
+  - `Leader`: wajib punya minimal 1 kategori dan kategori harus ada di daftar (tidak ada lagi akses penuh lewat kategori kosong);
   - `SuperAdmin`/`Manager`: harus termasuk `FULL_ACCESS_ROLES`.
 - `sha256(s)` → hex SHA-256.
 - `hashPassword(password, salt?)` → PBKDF2-SHA256 100.000 iterasi, 256 bit, salt acak 16 byte (hex), hasil `salt:hash`. Biaya CPU login di produksi (Cloudflare Workers) **belum diukur**; jangan menurunkan iterasi tanpa data observability produksi (rate limit dual-binding tetap menjadi lapisan pertama).
@@ -348,7 +349,7 @@ File: `src/server/auth.ts`, `src/server/http.ts`, `src/server/auth.server.ts`, `
 Aturan akun (`saveAccount`):
 - Hanya SuperAdmin.
 - `username` trim 1–64, `password` opsional max 200, `role` enum, `active` boolean, `categories` array enum.
-- Staff wajib 1–2 kategori unik; Leader boleh 0–4 kategori unik (kosong = semua); SuperAdmin/Manager kategori dipaksa `[]`.
+- Staff wajib 1-2 kategori unik; Leader wajib minimal 1 kategori (1-4 kategori unik; tidak ada lagi kosong = semua); SuperAdmin/Manager kategori dipaksa `[]`.
 - Password baru/changed minimal 8 karakter; akun baru wajib password; update tanpa password mempertahankan hash lama.
 - SuperAdmin tidak bisa menurunkan role atau menonaktifkan akunnya sendiri.
 - Upsert by `username` (`onConflictDoUpdate`).
@@ -487,7 +488,7 @@ Di UI (`src/hooks/useMoveForm.ts`, `src/pages/MovesPage.tsx`):
 - `LoginPage` memanggil `submitLogin` di `App` → `login()` → `getCurrentUser()` → set state → memuat items+dashboard (+ akun jika `#users` & SuperAdmin, + recent moves jika `#moves`).
 
 ### Routing hash
-- Halaman: `dashboard`, `items`, `moves`, `reports`, `users`, `master`, `import`, `audit` (konstanta `PAGES`; `users` & `audit` bertanda `admin: true`, `audit` juga `hideTab: true`; `master`/`import` bertanda `manager: true`, `hideTab: true`, dan `import` `hiddenNav: true` sehingga sidebar hanya menampilkan menu **Master Item** untuk SuperAdmin/Manager; `#import` diakses dari tab di dalam Master Item).
+- Halaman: `dashboard`, `items`, `moves`, `reports`, `users`, `master`, `import`, `audit`, dan `module` (konstanta `PAGES`; `users` & `audit` bertanda `admin: true`, `audit` juga `hideTab: true`; `master`/`import` bertanda `manager: true`, `hideTab: true`, dan `import` `hiddenNav: true` sehingga sidebar hanya menampilkan menu **Master Item** untuk SuperAdmin/Manager; `#import` diakses dari tab di dalam Master Item). Route modul dinamis `#module/<slug>` (mis. `#module/fg`) diparse `routeFromHash(user)` dan ditampilkan lewat `ModuleHost`; menu modul ada di bagian **Modul** sidebar, tidak masuk tabbar mobile; modul tidak valid dialihkan ke `#dashboard`. Semua user login dapat membuka modul; `canOperate` dihitung dengan `canOperateCategory(me, category)` (SuperAdmin/Manager atau `allowed()`).
 - `go(next)`: tolak `users` untuk non-SuperAdmin → `setNavOpen(false)` → `setPage(next)` → set `window.location.hash`.
 - `routeFromHash(): PageId`: validasi hash, batasi `users` hanya SuperAdmin, fallback `dashboard` dengan `history.replaceState`; mengembalikan halaman tujuan.
 - `hashchange` handler: `const next = routeFromHash(); void refreshPageData(next);` — penting: selalu kirim `next` eksplisit karena `page()` belum tentu sudah ter-flush.
@@ -537,8 +538,13 @@ Di UI (`src/hooks/useMoveForm.ts`, `src/pages/MovesPage.tsx`):
    - **Mutasi**: ringkasan Baris mutasi, Masuk, Keluar, Opname; meta rentang tanggal; tabel 11 kolom (Waktu, Part No, Nama, Kategori, Customer, Model, Jenis, Qty, Saldo, Keterangan, User).
 6. **Pengguna (`users`, SuperAdmin)**
    - Kartu daftar akun (klik akun → isi form edit) dengan badge Aktif/Nonaktif.
-   - Kartu form: username, password baru (min 8, kosongkan jika tetap), role (Staff/Leader/Manager/SuperAdmin, Select custom), checkbox aktif, checkbox kategori Staff (wajib 1–2) atau Leader (opsional; kosong = semua), tombol Bersihkan/Simpan akun; pesan sukses/error.
-7. **Audit Log (`audit`, SuperAdmin, `hideTab: true`)** — halaman tabel jejak audit: ringkasan total/rentang, pencarian debounce 300ms (`q`), filter aksi (Select compact berisi aksi distinct dari server), tombol Muat ulang, tabel Waktu/Pengguna/Aksi(badge)/Entitas/Ringkasan + `<details>` detail JSON, paginasi Sebelumnya/Berikutnya (30/halaman). Dimuat saat `#audit` dibuka lewat `refreshPageData`; hook `useAuditLogs` mengirim override filter eksplisit saat aksi berubah (menghindari nilai signal Solid 2 yang belum flush). Server `getAuditLogs` khusus SuperAdmin; menu/halaman juga tersembunyi & dialihkan untuk role lain.
+   - Kartu form: username, password baru (min 8, kosongkan jika tetap), role (Staff/Leader/Manager/SuperAdmin, Select custom), checkbox aktif, checkbox kategori Staff (wajib 1–2) atau Leader (wajib minimal 1), tombol Bersihkan/Simpan akun; pesan sukses/error.
+7. **Modul Kategori (`#module/<slug>`) — mulai dari Modul FG**
+   - Registry `src/modules/registry.ts` (`MODULES`, `getModuleBySlug`, `AppModule`: slug, category, label, icon, enabled, component); tiap modul folder sendiri (`src/modules/fg/`) dan isinya bebas berbeda; modul berikutnya tinggal didaftarkan.
+   - `src/modules/ModuleHost.tsx` merender komponen modul aktif dengan props `{ me, canOperate }`; `canOperate` dari `src/lib/access.ts` (`canOperateCategory`).
+   - Modul FG saat ini berisi halaman **Ringkasan FG** (`FgModule.tsx` + `getFgOverview` di `src/modules/fg/server/fg.server.ts`): 6 KPI (item aktif, total unit, habis, rendah, aman, nonaktif), daftar perlu perhatian FG (habis/rendah), dan 8 mutasi FG terbaru. Read function memakai `authenticatedUser()` sehingga semua user login bisa melihat modul FG lintas kategori; banner **Mode lihat saja** tampil bila `!canOperate`. Operasi write modul wajib memakai `requireCategoryOperator('FG')` di server (helper baru di `src/server/http.ts`).
+   - Aturan akses modul: SuperAdmin/Manager lihat + operasi semua modul; Leader/Staff dengan kategori modul lihat + operasi (sesuai role masing-masing); Leader/Staff kategori lain hanya lihat (read-only). Leader wajib punya minimal 1 kategori (tidak ada lagi akses penuh lewat kategori kosong).
+8. **Audit Log (`audit`, SuperAdmin, `hideTab: true`)** — halaman tabel jejak audit: ringkasan total/rentang, pencarian debounce 300ms (`q`), filter aksi (Select compact berisi aksi distinct dari server), tombol Muat ulang, tabel Waktu/Pengguna/Aksi(badge)/Entitas/Ringkasan + `<details>` detail JSON, paginasi Sebelumnya/Berikutnya (30/halaman). Dimuat saat `#audit` dibuka lewat `refreshPageData`; hook `useAuditLogs` mengirim override filter eksplisit saat aksi berubah (menghindari nilai signal Solid 2 yang belum flush). Server `getAuditLogs` khusus SuperAdmin; menu/halaman juga tersembunyi & dialihkan untuk role lain.
 
 ### Layout, responsif, dan tema
 - Root: `<div class="lg-root lg-app" data-density="product" data-sidebar="expanded|collapsed" data-sidebar-open?>`. Class `lg-tabbar` tampil di bawah 768px; sidebar off-canvas `<= 1023px`; desktop sidebar bisa diciutkan (`collapsed` signal).

@@ -1,24 +1,8 @@
-import { CATEGORIES, type User } from '../types/domain';
-
 export { CATEGORIES, ROLES } from '../types/domain';
-
-export const FULL_ACCESS_ROLES: readonly string[] = ['SuperAdmin', 'Manager', 'Leader'];
+export { FULL_ACCESS_ROLES, allowed } from '../lib/access';
 
 export const SESSION_COOKIE = 'sid';
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-
-export const allowed = (u: User, category: string) => {
-  if (!(CATEGORIES as readonly string[]).includes(category)) return false;
-  const cats = u.categories.split(',').filter(Boolean);
-  if (u.role === 'Staff') {
-    return cats.length >= 1 && cats.length <= 2 && cats.includes(category);
-  }
-  if (u.role === 'Leader') {
-    // Leader tanpa kategori = akses penuh; jika diisi, dibatasi ke kategori tersebut.
-    return cats.length === 0 ? FULL_ACCESS_ROLES.includes(u.role) : cats.includes(category);
-  }
-  return FULL_ACCESS_ROLES.includes(u.role);
-};
 
 const hex = (b: ArrayBuffer | Uint8Array) =>
   [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');

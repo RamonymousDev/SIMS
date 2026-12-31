@@ -16,6 +16,7 @@ src/
   start-middleware.ts
   api/client.ts      # callServer() untuk memanggil server function
   pages/             # DashboardPage, StockPage, MovesPage, MasterItemPage, ImportItemPage, ReportsPage, UsersPage, AuditPage, LoginPage
+  modules/           # registry modul per kategori + ModuleHost + fg/ (Modul FG: Ringkasan FG; mudah ditambah HW/RM/SP)
   components/
     layout/          # sidebar, toolbar, tabbar, sheet detail, dialog item, toast
     ui/              # Icon, FilterInput, ItemCombobox, Select, MoveRow, StatusBadge, StockGauge

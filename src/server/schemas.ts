@@ -55,7 +55,9 @@ export const userSchema = z.object({
     return;
   }
   if (value.role === 'Leader') {
-    if (new Set(value.categories).size !== value.categories.length) {
+    if (value.categories.length < 1) {
+      context.addIssue({ code: 'custom', message: 'Leader harus punya minimal 1 kategori.' });
+    } else if (new Set(value.categories).size !== value.categories.length) {
       context.addIssue({ code: 'custom', message: 'Kategori Leader tidak boleh ganda.' });
     }
   }

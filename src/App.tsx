@@ -19,6 +19,8 @@ import { useToast } from './hooks/useToast';
 import { PAGES, canManageItems, emptyFilters, isLow } from './lib/constants';
 import { downloadCsv } from './lib/csv';
 import { todayStr } from './lib/format';
+import { ModuleHost } from './modules/ModuleHost';
+import { MODULES, getModuleBySlug } from './modules/registry';
 import { AuditPage } from './pages/AuditPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ImportItemPage } from './pages/ImportItemPage';
@@ -51,6 +53,7 @@ export default function App() {
   const [sessionLoading, setSessionLoading] = createSignal(true);
   const [me, setMe] = createSignal<User | null>(null);
   const [page, setPage] = createSignal<PageId>('dashboard');
+  const [activeModuleSlug, setActiveModuleSlug] = createSignal<string | null>(null);
   const [items, setItems] = createSignal<Item[]>([]);
   const [dashboard, setDashboard] = createSignal<Dashboard | null>(null);
   const [dashboardDays, setDashboardDays] = createSignal<DashboardPeriod>(30);
@@ -127,6 +130,11 @@ export default function App() {
     !entry.hiddenNav &&
     (!entry.admin || me()?.role === 'SuperAdmin') &&
     (!entry.manager || canManageItems(me()?.role))));
+  const visibleModules = createMemo(() => MODULES.filter((module) => module.enabled));
+  const activeModule = createMemo(() => page() === 'module' ? getModuleBySlug(activeModuleSlug() ?? '') : null);
+  const pageTitle = createMemo(() => page() === 'module'
+    ? activeModule()?.label ?? 'Modul'
+    : PAGES.find((entry) => entry.id === page())?.title ?? '');
 
   const masterItems = createMemo(() => {
     const query = itemManagement.masterSearch().trim().toLowerCase();
@@ -167,24 +175,49 @@ export default function App() {
     });
   });
 
-  function canOpenPage(entry: (typeof PAGES)[number] | undefined) {
+  function canOpenPage(entry: (typeof PAGES)[number] | undefined, user: User | null = me()) {
     if (!entry) return false;
-    if (entry.admin && me()?.role !== 'SuperAdmin') return false;
-    if (entry.manager && !canManageItems(me()?.role)) return false;
+    if (entry.admin && user?.role !== 'SuperAdmin') return false;
+    if (entry.manager && !canManageItems(user?.role)) return false;
     return true;
   }
 
   function go(next: PageId) {
-    if (!canOpenPage(PAGES.find((entry) => entry.id === next))) next = 'dashboard';
+    if (next === 'module' || !canOpenPage(PAGES.find((entry) => entry.id === next))) next = 'dashboard';
     setNavOpen(false);
+    setActiveModuleSlug(null);
     setPage(next);
     if (window.location.hash !== `#${next}`) window.location.hash = next;
   }
 
-  function routeFromHash(): PageId {
-    const candidate = window.location.hash.slice(1) as PageId;
-    const next = canOpenPage(PAGES.find((entry) => entry.id === candidate)) ? candidate : 'dashboard';
+  function goModule(slug: string) {
+    const module = getModuleBySlug(slug);
+    if (!module) return;
+    setNavOpen(false);
+    setPage('module');
+    setActiveModuleSlug(module.slug);
+    if (window.location.hash !== `#module/${module.slug}`) window.location.hash = `module/${module.slug}`;
+  }
+
+  function routeFromHash(user: User | null = me()): PageId {
+    const hash = window.location.hash.slice(1);
+    if (hash.startsWith('module/')) {
+      const slug = hash.slice('module/'.length).split('/')[0] ?? '';
+      const module = getModuleBySlug(slug);
+      if (module && user) {
+        setPage('module');
+        setActiveModuleSlug(module.slug);
+        return 'module';
+      }
+      setPage('dashboard');
+      setActiveModuleSlug(null);
+      window.history.replaceState(null, '', '#dashboard');
+      return 'dashboard';
+    }
+    const candidate = hash as PageId;
+    const next = canOpenPage(PAGES.find((entry) => entry.id === candidate), user) ? candidate : 'dashboard';
     setPage(next);
+    setActiveModuleSlug(null);
     if (next !== candidate && window.location.hash) window.history.replaceState(null, '', '#dashboard');
     return next;
   }
@@ -197,6 +230,7 @@ export default function App() {
 
   async function refreshPageData(next = page()) {
     if (!me()) return;
+    if (next === 'module') return;
     if (next === 'dashboard') {
       await loadDashboard();
     } else if (next === 'items' || next === 'master') {
@@ -244,13 +278,7 @@ export default function App() {
       await callServer(loginUser({ username: values.get('username'), password: values.get('password') }));
       const current = await callServer(getCurrentUser());
       setMe(current);
-      const initialPage = window.location.hash.slice(1) as PageId;
-      const initialEntry = PAGES.find((entry) => entry.id === initialPage);
-      const next = initialEntry
-        && (!initialEntry.admin || current.role === 'SuperAdmin')
-        && (!initialEntry.manager || canManageItems(current.role))
-        ? initialPage : 'dashboard';
-      setPage(next);
+      const next = routeFromHash(current);
       await Promise.all([loadItems(), loadDashboard()]);
       if (next === 'users' && current.role === 'SuperAdmin') await loadAccounts();
       if (next === 'audit' && current.role === 'SuperAdmin') await auditLogs.load(0);
@@ -274,6 +302,7 @@ export default function App() {
       setItems([]);
       setAccounts([]);
       setPage('dashboard');
+      setActiveModuleSlug(null);
       setNavOpen(false);
       itemDetail.closeItem();
       window.history.replaceState(null, '', window.location.pathname);
@@ -297,7 +326,7 @@ export default function App() {
       try {
         const current = await callServer(getCurrentUser());
         setMe(current);
-        const next = routeFromHash();
+        const next = routeFromHash(current);
         await Promise.all([loadItems(), loadDashboard()]);
         if (next === 'users' && current.role === 'SuperAdmin') await loadAccounts();
         if (next === 'audit' && current.role === 'SuperAdmin') await auditLogs.load(0);
@@ -388,10 +417,13 @@ export default function App() {
             me={me()}
             page={page()}
             pages={visiblePages()}
+            modules={visibleModules()}
+            activeModuleSlug={page() === 'module' ? activeModuleSlug() : null}
             itemCount={items().length}
             inert={sidebarInert()}
             sidebarRef={(element) => { sidebarRef = element; }}
             onNavigate={go}
+            onNavigateModule={goModule}
             onCloseNav={closeNav}
             onLogout={logout}
           />
@@ -400,7 +432,7 @@ export default function App() {
           <div class="lg-app__main" inert={contentInert()}>
             <AppToolbar
               page={page()}
-              title={PAGES.find((entry) => entry.id === page())?.title ?? ''}
+              title={pageTitle()}
               navOpen={navOpen()}
               collapsed={collapsed()}
               theme={theme()}
@@ -534,6 +566,7 @@ export default function App() {
                 onNext={auditLogs.nextPage}
                 onPrev={auditLogs.prevPage}
               />
+              <ModuleHost activeSlug={page() === 'module' ? activeModuleSlug() : null} me={me()} />
             </main>
           </div>
 
