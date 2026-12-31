@@ -22,12 +22,21 @@ npm run build
 npm run db:generate     # hanya setelah mengubah db/schema.ts
 npx void db reset --yes # reset D1 lokal + terapkan ulang migrasi
 npm run db:seed         # reset lokal + item, akun leader/staff per kategori, mutasi Desember 2026
-npm run deploy          # void deploy --platform cloudflare
+npm run deploy          # void deploy --platform cloudflare (PRODUCTION — hanya untuk rilis, bukan dari development)
 npx void secret put APP_USER
 npx void secret put APP_PASSWORD
 npx void env check
 ```
 Login pertama memakai `APP_USER`/`APP_PASSWORD` dari `.env` dan menjadi SuperAdmin saat tabel `users` masih kosong. Setelah `db:seed`, SuperAdmin memakai `APP_USER`/`APP_PASSWORD` dari `.env`; akun demo lokal lainnya: `leader_fg`/`leader_hw`/`leader_rm`/`leader_sp` (role Leader, password `sims-leader-2026`) dan `staff_fg`/`staff_hw`/`staff_rm`/`staff_sp` (role Staff, password `sims-staff-2026`). Akun demo `leader_<kategori>` di-seed dengan `categories` sesuai kategorinya sehingga hanya melihat kategori itu; Leader tanpa kategori tetap akses penuh. Staff hanya kategori akunnya. Jangan commit `.env`, dan jangan pakai password demo di produksi.
+
+## Git, CI & Deploy
+- Remote: `origin` → `https://github.com/RamonymousDev/SIMS.git` (HTTPS; SSH belum ada key di mesin ini). Repo publik; production Worker `kartu-stok` di Cloudflare, domain `https://sims.devmoon.net` + `https://kartu-stok.saya-ramapamungkas.workers.dev`.
+- Branch kerja: **`development`** (semua fitur/perbaikan dikerjakan & di-commit di sini). `main` adalah branch rilis/production.
+- `main` diproteksi (enforce admins): wajib **Pull Request**, wajib status check **`Verify`** lulus dengan mode **strict** (branch harus up-to-date dengan `main`), force push & delete diblokir. `required_approving_review_count = 0` (boleh self-merge PR setelah Verify hijau).
+- `.github/workflows/ci.yml` (**Verify**): jalan saat `push` ke `development` dan `pull_request` ke `main` → `npm ci`, `npm run typecheck`, `npm run build`, `npm run audit`.
+- `.github/workflows/void-deploy.yml` (**Deploy to Cloudflare**): hanya jalan saat `push` ke `main` (merge PR → auto deploy). Secret/variable GitHub sudah diatur: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, variable `CLOUDFLARE_WORKERS_SUBDOMAIN=saya-ramapamungkas`. `APP_USER`/`APP_PASSWORD` tetap sebagai Cloudflare Worker Secrets, bukan di GitHub Actions.
+- Alur kerja: commit & push ke `development` (aman, tidak deploy; Verify jalan) → buka PR `development → main` → tunggu `Verify` hijau → merge PR → auto deploy production. Jangan push/commit langsung ke `main`; jangan jalankan `npm run deploy` atau perintah Void `--remote` (`db execute/migrate --remote`, `secret put`) dari branch development kecuali memang sedang merilis production. Staging lokal (`npm run dev`, `db:migrate`, `db:seed`, `db reset`) hanya menyentuh D1 lokal dan aman.
+- Perintah PR/merge: `gh pr create --base main --head development --title "..." --body "..."`, `gh pr checks`, `gh pr merge --squash`. Cek status: `git status`, `gh run list`, `gh pr status`.
 
 ## Aturan bisnis (wajib dipertahankan)
 1. Stok = jumlah semua `moves.qty` untuk item tersebut; stok tidak boleh minus.
