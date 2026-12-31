@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { users } from '../../db/schema';
 import type { ServerResult } from '../types/api';
 import type { Account, Role } from '../types/domain';
+import { writeAudit } from './audit';
 import { ROLES, hashPassword } from './auth';
 import { authenticatedUser, failure, firstIssue, success } from './http';
 import { userSchema } from './schemas';
@@ -49,5 +50,19 @@ export async function saveAccount(input: unknown): Promise<ServerResult<{ ok: tr
     .onConflictDoUpdate({ target: users.username, set: data });
   if (value.password || !value.active)
     await db.run(sql`DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ${value.username})`);
+  await writeAudit({
+    actor,
+    action: 'account_save',
+    entityType: 'user',
+    entityId: value.username,
+    summary: `${old ? 'Perbarui' : 'Tambah'} akun ${value.username} (${value.role})`,
+    detail: {
+      username: value.username,
+      role: value.role,
+      categories,
+      active: value.active,
+      passwordChanged: Boolean(value.password),
+    },
+  });
   return success({ ok: true });
 }

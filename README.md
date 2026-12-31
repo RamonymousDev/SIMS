@@ -15,12 +15,12 @@ src/
   Document.tsx       # shell SSR
   start-middleware.ts
   api/client.ts      # callServer() untuk memanggil server function
-  pages/             # DashboardPage, StockPage, MovesPage, MasterItemPage, ImportItemPage, ReportsPage, UsersPage, LoginPage
+  pages/             # DashboardPage, StockPage, MovesPage, MasterItemPage, ImportItemPage, ReportsPage, UsersPage, AuditPage, LoginPage
   components/
     layout/          # sidebar, toolbar, tabbar, sheet detail, dialog item, toast
     ui/              # Icon, FilterInput, ItemCombobox, Select, MoveRow, StatusBadge, StockGauge
     charts/          # TrendChart, HealthDonut, RankBars
-  hooks/             # useToast, useTheme, useStockColumns, useItemDetail, useItemManagement, useMoveForm, useReports, useAccounts
+  hooks/             # useToast, useTheme, useStockColumns, useItemDetail, useItemManagement, useMoveForm, useReports, useAccounts, useAuditLogs
   lib/               # constants, format, csv, ids
   types/             # domain.ts (tipe + CATEGORIES/ROLES), api.ts (ServerResult)
   server/            # *.server.ts (server functions) + helper server-only (auth, validation, http, time, queries, schemas)

@@ -4,7 +4,7 @@ export const ROLES = ['SuperAdmin', 'Manager', 'Leader', 'Staff'] as const;
 export type Category = typeof CATEGORIES[number];
 export type Role = typeof ROLES[number];
 export type MoveType = 'masuk' | 'keluar' | 'opname';
-export type PageId = 'dashboard' | 'items' | 'moves' | 'reports' | 'users' | 'master' | 'import';
+export type PageId = 'dashboard' | 'items' | 'moves' | 'reports' | 'users' | 'master' | 'import' | 'audit';
 export type ToastTone = 'success' | 'danger' | 'info';
 export type ThemeMode = 'light' | 'dark';
 export type DashboardPeriod = 7 | 30 | 90;
@@ -28,7 +28,29 @@ export type Item = {
   supplier: string;
   model: string;
   minQty: number;
+  active: number;
   stock: number;
+};
+
+export type AuditLog = {
+  id: number;
+  userId: number | null;
+  username: string;
+  role: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  detail: string;
+  createdAt: string;
+};
+
+export type AuditLogResult = {
+  rows: AuditLog[];
+  total: number;
+  limit: number;
+  offset: number;
+  actions: string[];
 };
 
 export type Move = {

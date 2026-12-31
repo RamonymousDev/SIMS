@@ -23,7 +23,7 @@ export async function getDashboard(input?: unknown): Promise<ServerResult<Dashbo
   const days = requestedDays === 7 || requestedDays === 30 || requestedDays === 90 ? requestedDays : 30;
 
   const rows = await db.all<Item>(itemsWithStock);
-  const visible = rows.filter((row) => allowed(auth.data, row.category));
+  const visible = rows.filter((row) => row.active === 1 && allowed(auth.data, row.category));
   const visibleIds = new Set(visible.map((item) => item.id));
 
   // Hari kerja pabrik 07.30 WIB s.d. 07.30 WIB berikutnya.

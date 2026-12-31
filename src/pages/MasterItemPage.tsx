@@ -8,15 +8,18 @@ export type MasterItemPageProps = {
   items: Item[];
   masterItems: Item[];
   search: string;
+  togglingItemId: number | null;
   onSearchChange: (value: string) => void;
   onOpenItemForm: () => void;
+  onEditItem: (item: Item) => void;
+  onToggleActive: (item: Item) => void;
   onGo: (page: PageId) => void;
 };
 
 export function MasterItemPage(props: MasterItemPageProps) {
   return (
               <section class="page" aria-label="Master Item" hidden={props.hidden}>
-                <div class="page-heading"><p class="text-ui-callout text-ink-2">Kelola master data item: tambah item baru atau impor daftar item dari CSV.</p></div>
+                <div class="page-heading"><p class="text-ui-callout text-ink-2">Kelola master data item: tambah, ubah, nonaktifkan, atau impor daftar item dari CSV.</p></div>
                 <div class="report-tabs" role="group" aria-label="Menu master item">
                   <button type="button" class="btn btn-accent btn-sm" aria-pressed="true">Daftar Item</button>
                   <button type="button" class="btn btn-secondary btn-sm" aria-pressed="false" onClick={() => props.onGo('import')}><Icon name="upload" class="icon icon-sm" /> Import Item</button>
@@ -30,10 +33,10 @@ export function MasterItemPage(props: MasterItemPageProps) {
                     </div>
                   </div>
                   <div class="lg-table__scroll"><table class="lg-table master-table">
-                    <thead><tr><th>Part No</th><th>Nama</th><th>Kategori</th><th>Satuan</th><th>Customer</th><th>Supplier</th><th>Model</th><th>Lokasi</th><th data-align="end">Stok minimum</th></tr></thead>
+                    <thead><tr><th>Part No</th><th>Nama</th><th>Kategori</th><th>Satuan</th><th>Customer</th><th>Supplier</th><th>Model</th><th>Lokasi</th><th data-align="end">Stok minimum</th><th>Status</th><th class="col-actions">Aksi</th></tr></thead>
                     <tbody>
-                      <Show when={props.masterItems.length} fallback={<tr><td colspan="9" class="empty-cell"><div class="empty"><Icon name="search" class="empty-icon" /><h3 class="text-ui-title-3">{props.items.length ? 'Tidak ada item yang cocok' : 'Belum ada item'}</h3><p class="text-ui-callout text-ink-2">{props.items.length ? 'Ubah kata kunci pencarian.' : 'Tambahkan item pertama atau impor daftar item dari CSV.'}</p><Show when={!props.items.length}><div class="master-empty-actions"><button type="button" class="btn btn-secondary" onClick={() => props.onGo('import')}><Icon name="upload" class="icon icon-sm" /> Import Item</button><button type="button" class="btn btn-accent" onClick={props.onOpenItemForm}>Tambah item</button></div></Show></div></td></tr>}>
-                        <For each={props.masterItems}>{(item) => <tr>
+                      <Show when={props.masterItems.length} fallback={<tr><td colspan="11" class="empty-cell"><div class="empty"><Icon name="search" class="empty-icon" /><h3 class="text-ui-title-3">{props.items.length ? 'Tidak ada item yang cocok' : 'Belum ada item'}</h3><p class="text-ui-callout text-ink-2">{props.items.length ? 'Ubah kata kunci pencarian.' : 'Tambahkan item pertama atau impor daftar item dari CSV.'}</p><Show when={!props.items.length}><div class="master-empty-actions"><button type="button" class="btn btn-secondary" onClick={() => props.onGo('import')}><Icon name="upload" class="icon icon-sm" /> Import Item</button><button type="button" class="btn btn-accent" onClick={props.onOpenItemForm}>Tambah item</button></div></Show></div></td></tr>}>
+                        <For each={props.masterItems}>{(item) => <tr class={item.active === 1 ? '' : 'inactive'}>
                           <td><strong>{item.partNo}</strong></td>
                           <td class="name-cell" title={item.name}>{item.name}</td>
                           <td><span class="cat-badge">{item.category}</span></td>
@@ -43,6 +46,20 @@ export function MasterItemPage(props: MasterItemPageProps) {
                           <td title={item.model}>{item.model || '—'}</td>
                           <td title={item.location}>{item.location || '—'}</td>
                           <td class="tabular" data-align="end">{fmt(item.minQty)}</td>
+                          <td><span class="lg-badge" data-tone={item.active === 1 ? 'success' : ''}>{item.active === 1 ? 'Aktif' : 'Nonaktif'}</span></td>
+                          <td class="col-actions"><div class="master-row-actions">
+                            <button type="button" class="btn btn-ghost btn-sm" aria-label={`Edit ${item.partNo}`} title={`Edit ${item.partNo}`} onClick={() => props.onEditItem(item)} disabled={props.togglingItemId === item.id}><Icon name="edit" class="icon icon-sm" /><span class="master-action-label">Edit</span></button>
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-sm"
+                              aria-label={`${item.active === 1 ? 'Nonaktifkan' : 'Aktifkan'} ${item.partNo}`}
+                              onClick={() => props.onToggleActive(item)}
+                              disabled={props.togglingItemId === item.id || (item.active === 1 && item.stock > 0)}
+                              title={item.active === 1 && item.stock > 0 ? 'Stok harus 0 untuk menonaktifkan item' : `${item.active === 1 ? 'Nonaktifkan' : 'Aktifkan'} ${item.partNo}`}
+                            >
+                              <Icon name="power" class="icon icon-sm" /><span class="master-action-label">{props.togglingItemId === item.id ? 'Memproses…' : item.active === 1 ? 'Nonaktifkan' : 'Aktifkan'}</span>
+                            </button>
+                          </div></td>
                         </tr>}</For>
                       </Show>
                     </tbody>

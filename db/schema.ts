@@ -12,6 +12,7 @@ export const items = sqliteTable('items', {
   supplier: text('supplier').notNull().default(''),
   model: text('model').notNull().default(''),
   minQty: real('min_qty').notNull().default(0),
+  active: integer('active').notNull().default(1),
 }, (t) => [
   check('items_category_valid', sql`${t.category} IN ('FG', 'HW', 'RM', 'SP')`),
   check('items_min_qty_non_negative', sql`${t.minQty} >= 0`),
@@ -67,4 +68,22 @@ export const batches = sqliteTable('batches', {
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('batches_created').on(t.createdAt),
+]);
+
+// Jejak audit aktivitas penting (auth, item, mutasi, akun).
+export const auditLogs = sqliteTable('audit_logs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id'),
+  username: text('username').notNull().default(''),
+  role: text('role').notNull().default(''),
+  action: text('action').notNull(),
+  entityType: text('entity_type').notNull().default(''),
+  entityId: text('entity_id').notNull().default(''),
+  summary: text('summary').notNull().default(''),
+  detail: text('detail').notNull().default(''),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  index('audit_logs_created').on(t.createdAt),
+  index('audit_logs_action').on(t.action),
+  index('audit_logs_user').on(t.userId),
 ]);

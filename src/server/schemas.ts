@@ -67,7 +67,23 @@ export const importItemsSchema = z.object({
     .max(300, 'Maksimal 300 item dalam satu impor.'),
 });
 
+export const updateItemSchema = itemSchema.extend({
+  id: z.number({ error: 'Item tidak valid.' }).int('Item tidak valid.').positive('Item tidak valid.'),
+});
+
+export const itemActiveSchema = z.object({
+  id: z.number({ error: 'Item tidak valid.' }).int('Item tidak valid.').positive('Item tidak valid.'),
+  active: z.boolean({ error: 'Status item tidak valid.' }),
+});
+
 export const reportQuerySchema = z.object({
   start: z.string().optional().default(''),
   end: z.string().optional().default(''),
+});
+
+export const auditQuerySchema = z.object({
+  q: z.string().trim().max(100, 'Kata kunci maksimal 100 karakter.').optional().default(''),
+  action: z.string().trim().max(60, 'Aksi maksimal 60 karakter.').optional().default(''),
+  limit: z.coerce.number().int('Limit tidak valid.').min(1, 'Limit tidak valid.').max(200, 'Limit maksimal 200.').optional().default(50),
+  offset: z.coerce.number().int('Offset tidak valid.').min(0, 'Offset tidak valid.').optional().default(0),
 });

@@ -8,6 +8,7 @@ import { ItemDetailSheet } from './components/layout/ItemDetailSheet';
 import { ItemFormDialog } from './components/layout/ItemFormDialog';
 import { Toast } from './components/layout/Toast';
 import { useAccounts } from './hooks/useAccounts';
+import { AUDIT_PAGE_SIZE, useAuditLogs } from './hooks/useAuditLogs';
 import { useItemDetail } from './hooks/useItemDetail';
 import { useItemManagement } from './hooks/useItemManagement';
 import { useMoveForm } from './hooks/useMoveForm';
@@ -18,6 +19,7 @@ import { useToast } from './hooks/useToast';
 import { PAGES, canManageItems, emptyFilters, isLow } from './lib/constants';
 import { downloadCsv } from './lib/csv';
 import { todayStr } from './lib/format';
+import { AuditPage } from './pages/AuditPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ImportItemPage } from './pages/ImportItemPage';
 import { LoginPage } from './pages/LoginPage';
@@ -95,6 +97,8 @@ export default function App() {
     setAccounts(await callServer(getAccounts()));
   }
 
+  const activeItems = createMemo(() => items().filter((item) => item.active === 1));
+
   const { toast, notify, dismissToast } = useToast();
   const { theme, toggleTheme } = useTheme(notify);
   const stockColumns = useStockColumns();
@@ -107,13 +111,14 @@ export default function App() {
     },
   });
   const moveForm = useMoveForm({
-    items,
+    items: activeItems,
     notify,
     reload: async () => {
       await Promise.all([loadItems(), loadRecentMoves()]);
     },
   });
   const accountEditor = useAccounts({ notify, reload: loadAccounts });
+  const auditLogs = useAuditLogs();
 
   const sidebarInert = () => itemDetail.sheetOpen() || (compactNav() && !navOpen());
   const contentInert = () => itemDetail.sheetOpen() || (compactNav() && navOpen());
@@ -155,8 +160,9 @@ export default function App() {
       const max = f.stockMax.trim() === '' ? null : Number(f.stockMax);
       if (min !== null && Number.isFinite(min) && item.stock < min) return false;
       if (max !== null && Number.isFinite(max) && item.stock > max) return false;
-      if (f.status === 'low' && !isLow(item)) return false;
-      if (f.status === 'safe' && isLow(item)) return false;
+      if (f.status === 'low' && (item.active !== 1 || !isLow(item))) return false;
+      if (f.status === 'safe' && (item.active !== 1 || isLow(item))) return false;
+      if (f.status === 'inactive' && item.active === 1) return false;
       return true;
     });
   });
@@ -204,6 +210,8 @@ export default function App() {
       else await reports.runReport();
     } else if (next === 'users' && me()?.role === 'SuperAdmin') {
       await loadAccounts();
+    } else if (next === 'audit' && me()?.role === 'SuperAdmin') {
+      await auditLogs.load(0);
     }
   }
 
@@ -245,6 +253,7 @@ export default function App() {
       setPage(next);
       await Promise.all([loadItems(), loadDashboard()]);
       if (next === 'users' && current.role === 'SuperAdmin') await loadAccounts();
+      if (next === 'audit' && current.role === 'SuperAdmin') await auditLogs.load(0);
       if (next === 'moves') {
         await loadRecentMoves();
         moveForm.ensureDefaultLine();
@@ -291,6 +300,7 @@ export default function App() {
         const next = routeFromHash();
         await Promise.all([loadItems(), loadDashboard()]);
         if (next === 'users' && current.role === 'SuperAdmin') await loadAccounts();
+        if (next === 'audit' && current.role === 'SuperAdmin') await auditLogs.load(0);
         if (next === 'moves') {
           await loadRecentMoves();
           moveForm.ensureDefaultLine();
@@ -419,8 +429,11 @@ export default function App() {
                 items={items()}
                 masterItems={masterItems()}
                 search={itemManagement.masterSearch()}
+                togglingItemId={itemManagement.togglingItemId()}
                 onSearchChange={itemManagement.setMasterSearch}
                 onOpenItemForm={itemManagement.openItemForm}
+                onEditItem={itemManagement.openEditItemForm}
+                onToggleActive={(item) => { void itemManagement.toggleActiveItem(item); }}
                 onGo={go}
               />
               <StockPage
@@ -445,7 +458,7 @@ export default function App() {
               <MovesPage
                 hidden={page() !== 'moves'}
                 role={me()?.role}
-                items={items()}
+                items={activeItems()}
                 recentMoves={recentMoves()}
                 moveType={moveForm.moveType()}
                 moveNote={moveForm.moveNote()}
@@ -504,6 +517,23 @@ export default function App() {
                 onResetDraft={accountEditor.resetUserDraft}
                 onSubmit={accountEditor.submitUser}
               />
+              <AuditPage
+                hidden={page() !== 'audit' || me()?.role !== 'SuperAdmin'}
+                rows={auditLogs.rows()}
+                total={auditLogs.total()}
+                actions={auditLogs.actions()}
+                loading={auditLogs.loading()}
+                error={auditLogs.error()}
+                query={auditLogs.query()}
+                action={auditLogs.action()}
+                offset={auditLogs.offset()}
+                limit={AUDIT_PAGE_SIZE}
+                onSearchInput={auditLogs.onSearchInput}
+                onActionChange={auditLogs.onActionChange}
+                onRefresh={auditLogs.refresh}
+                onNext={auditLogs.nextPage}
+                onPrev={auditLogs.prevPage}
+              />
             </main>
           </div>
 
@@ -522,6 +552,7 @@ export default function App() {
             error={itemManagement.itemError()}
             saving={itemManagement.savingItem()}
             revision={itemManagement.itemFormRevision()}
+            editingItem={itemManagement.editingItem()}
             onClose={itemManagement.closeItemForm}
             onDialogClose={itemManagement.handleItemDialogClose}
             onSubmit={itemManagement.submitItem}

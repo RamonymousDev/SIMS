@@ -81,28 +81,29 @@ Struktur mengikuti konvensi Void (root: `db/`, `env.ts`, `vite.config.ts`, `void
 │  ├─ App.tsx                 # root UI: orkestrasi state, routing hash, komposisi shell + halaman
 │  ├─ Document.tsx            # shell SSR (<html lang="id" data-theme="light">, <title>SIMS</title>)
 │  ├─ start-middleware.ts     # nonce CSP + header keamanan + no-store /_server/*
-│  ├─ pages/                  # satu file per halaman (Dashboard, Stok, Mutasi, MasterItem, ImportItem, Laporan, Pengguna, Login)
+│  ├─ pages/                  # satu file per halaman (Dashboard, Stok, Mutasi, MasterItem, ImportItem, Laporan, Pengguna, Audit, Login)
 │  ├─ components/
 │  │  ├─ layout/              # AppSidebar, AppToolbar, AppTabbar, ItemDetailSheet, ItemFormDialog, Toast
 │  │  ├─ ui/                  # Icon, FilterInput, ItemCombobox, Select, MoveRow, StatusBadge, StockGauge
 │  │  └─ charts/              # TrendChart, HealthDonut, RankBars
-│  ├─ hooks/                  # useToast, useTheme, useStockColumns, useItemDetail, useItemManagement, useMoveForm, useReports, useAccounts
+│  ├─ hooks/                  # useToast, useTheme, useStockColumns, useItemDetail, useItemManagement, useMoveForm, useReports, useAccounts, useAuditLogs
 │  ├─ lib/                    # constants (PAGES, ITEM_COLUMNS, dll.), format, csv, ids, popover (posisi panel dropdown)
 │  ├─ types/                  # domain.ts (tipe + CATEGORIES/ROLES) dan api.ts (ServerResult)
 │  ├─ api/client.ts           # callServer(): unwrap ServerResult / throw Error(status)
 │  ├─ server/
 │  │  ├─ auth.server.ts       # getCurrentUser, login, logout ('use server')
-│  │  ├─ items.server.ts      # getItems, createItem, importItems
+│  │  ├─ items.server.ts      # getItems, createItem, updateItem, setItemActive, importItems
 │  │  ├─ dashboard.server.ts  # getDashboard
 │  │  ├─ moves.server.ts      # getRecentMoves, getItemHistory, submitMove
 │  │  ├─ reports.server.ts    # getReport, getStockRecap
 │  │  ├─ accounts.server.ts   # getAccounts, saveAccount
-│  │  ├─ auth.ts, validation.ts, http.ts, time.ts, queries.ts, schemas.ts # helper server-only
+│  │  ├─ audit.server.ts      # getAuditLogs
+│  │  ├─ auth.ts, validation.ts, http.ts, time.ts, queries.ts, schemas.ts, audit.ts # helper server-only
 │  ├─ styles/
 │  │  ├─ app.css              # entry CSS → impor token + product + bagian aplikasi
 │  │  ├─ lg-tokens.css        # token desain (warna, tipografi, radius, spacing, glass)
 │  │  ├─ lg-product.css       # komponen produk (lg-app, lg-ui-card, lg-toolbar, lg-table, dll.)
-│  │  └─ app/                 # base, buttons, login, forms, layout, tables, dashboard, moves, reports, overlays, toast, combobox, select
+│  │  └─ app/                 # base, buttons, login, forms, layout, tables, dashboard, moves, reports, overlays, toast, combobox, select, audit
 ├─ dist/, .cloudflare/, .void/, .wrangler/ # hasil generate/build/lokal — jangan diedit manual
 └─ login-state.yml, mobile-*.yml, .playwright-mcp/ # artefak alat bantu lokal (gitignored)
 ```
@@ -210,6 +211,7 @@ Sumber: `db/schema.ts` (Drizzle + `void/schema-d1`). Semua stok **tidak disimpan
 | `supplier` | text NOT NULL default `''` | ditambah migrasi keempat (`20261231023021_condemned_franklin_richards.sql`) |
 | `model` | text NOT NULL default `''` | ditambah migrasi kedua, ada index |
 | `min_qty` | real NOT NULL default 0 | CHECK `>= 0`; API/UI mewajibkan bilangan bulat |
+| `active` | integer NOT NULL default 1 | `1` aktif / `0` nonaktif; migrasi kelima `20261231062038_motionless_wendigo.sql`. Item nonaktif wajib stok 0 (dicek server), tidak bisa dimutasi, tidak dihitung di dashboard, tetap tampil di Stok/Master/Laporan |
 
 Stok item secara logis adalah `ROUND(COALESCE(SUM(moves.qty),0), 3)`, tetapi **query baca** (`getItems`, `getDashboard`) dan **perhitungan saldo di `submitMove`** mengambil `moves.balance` dari mutasi terakhir tiap item:
 
@@ -273,6 +275,7 @@ Invariant:
 - Migrasi 2 (`20261230090138_natural_marvel_zombies.sql`): `ALTER TABLE items ADD customer`, `ADD model`, index `items_customer`, `items_model`.
 - Migrasi 3 (`20261231010913_handy_otto_octavius.sql`): `CREATE INDEX batches_created ON batches (created_at)`, `CREATE INDEX moves_batch ON moves (batch_key)`.
 - Migrasi 4 (`20261231023021_condemned_franklin_richards.sql`): `ALTER TABLE items ADD supplier text DEFAULT '' NOT NULL`.
+- Migrasi 5 (`20261231062038_motionless_wendigo.sql`): tabel `audit_logs` (id, user_id nullable, username, role, action, entity_type, entity_id, summary, detail, created_at + index `audit_logs_created`, `audit_logs_action`, `audit_logs_user`) dan `ALTER TABLE items ADD active integer DEFAULT 1 NOT NULL`.
 - `db/seed.ts`: 20 item contoh (5 `FG`, 5 `HW`, 5 `RM`, 5 `SP`) dengan `partNo` unik, `customer`, `supplier`, `model`, `location`, `unit`, `minQty`; 9 user (SuperAdmin dari `.env`, 4 Leader `leader_<kategori>`, 4 Staff `staff_<kategori>` dengan 1 kategori); 193 batch + 266 move Desember 2026 (PRNG deterministik `mulberry32`): saldo awal 30 Nov 2026, transaksi harian 1–30 Des, 12 baris opname (akurasi 8/12 = 66,7%), item habis `FG-002`, rendah `FG-003`/`HW-001`, slow moving `HW-005`/`SP-004`, dan satu transaksi 31 Des 2026 07.35 WIB (`00:35 UTC`). Password seed: `sims-leader-2026` (leader) dan `sims-staff-2026` (staff); admin memakai `APP_USER`/`APP_PASSWORD` dari `.env`. Seed hanya mereset D1 lokal.
 
 ---
@@ -356,7 +359,7 @@ Aturan akun (`saveAccount`):
 
 ## 9. Server Functions (`src/server/*.server.ts`)
 
-Semua fungsi diekspor dengan direktif `'use server'` dari modul per domain: `auth.server.ts` (`getCurrentUser`, `login`, `logout`), `items.server.ts` (`getItems`, `createItem`, `importItems`), `dashboard.server.ts` (`getDashboard`), `moves.server.ts` (`getRecentMoves`, `getItemHistory`, `submitMove`), `reports.server.ts` (`getReport`, `getStockRecap`), `accounts.server.ts` (`getAccounts`, `saveAccount`). Helper bersama: `http.ts` (`success`/`failure`/`authenticatedUser`/rate limit), `schemas.ts` (Zod), `time.ts` (cut-off), `queries.ts` (`itemsWithStock`), `validation.ts` (`errorText`). Input tidak tepercaya divalidasi Zod; error dikembalikan sebagai `ServerResult` (bukan throw) dengan pesan berbahasa Indonesia.
+Semua fungsi diekspor dengan direktif `'use server'` dari modul per domain: `auth.server.ts` (`getCurrentUser`, `login`, `logout`), `items.server.ts` (`getItems`, `createItem`, `updateItem`, `setItemActive`, `importItems`), `dashboard.server.ts` (`getDashboard`), `moves.server.ts` (`getRecentMoves`, `getItemHistory`, `submitMove`), `reports.server.ts` (`getReport`, `getStockRecap`), `accounts.server.ts` (`getAccounts`, `saveAccount`), `audit.server.ts` (`getAuditLogs`). Helper bersama: `http.ts` (`success`/`failure`/`authenticatedUser`/rate limit), `schemas.ts` (Zod), `time.ts` (cut-off), `queries.ts` (`itemsWithStock`), `validation.ts` (`errorText`), `audit.ts` (`writeAudit`). Input tidak tepercaya divalidasi Zod; error dikembalikan sebagai `ServerResult` (bukan throw) dengan pesan berbahasa Indonesia.
 
 | Fungsi | Auth / Role | Input | Output / Perilaku |
 |---|---|---|---|
@@ -364,8 +367,10 @@ Semua fungsi diekspor dengan direktif `'use server'` dari modul per domain: `aut
 | `login(input)` | publik (rate-limited) | `{ username, password }` | `{ ok: true }` + Set-Cookie; 400/401/429 |
 | `logout()` | sesi | — | `{ ok: true }` + clear cookie |
 | `getItems()` | sesi | — | `ItemRow[]` (semua item terlihat, urut `part_no`, `stock` dari `moves.balance` mutasi terakhir via `itemsWithStock`, terfilter `allowed`) |
-| `createItem(input)` | `SuperAdmin`/`Manager` | `partNo`, `name`, `category`, `unit?`, `location?`, `customer?`, `supplier?`, `model?`, `minQty?` | item baru (`partNo` uppercase, `stock: 0`); 409 jika `part_no` sudah ada; 403 role lain |
-| `getDashboard(input?)` | sesi | `{ days?: 7 \| 30 \| 90 }` (default 30) | `{ days, itemCount, totalStock, stockoutCount, lowCount, safeCount, attentionCount, slowMovingCount, todayMoveCount, categories[], lowItems[], attentionItems[], slowMoving[], topOut[], topIn[], trend[], opname, periodTotals, recentMoves[] }` terfilter kategori |
+| `createItem(input)` | `SuperAdmin`/`Manager` | `partNo`, `name`, `category`, `unit?`, `location?`, `customer?`, `supplier?`, `model?`, `minQty?` | item baru (`partNo` uppercase, `stock: 0`, `active: 1`); 409 jika `part_no` sudah ada; 403 role lain; tercatat audit `item_create` |
+| `updateItem(input)` | `SuperAdmin`/`Manager` | `{ id, partNo, name, category, unit?, location?, customer?, supplier?, model?, minQty? }` | `{ ok: true }`; 404 jika item tidak ada; 409 jika part no bentrok item lain; perubahan field dicatat di audit `item_update` |
+| `setItemActive(input)` | `SuperAdmin`/`Manager` | `{ id, active }` | `{ ok: true }`; menonaktifkan ditolak 409 bila stok item > 0 (`Item masih memiliki stok ...`); audit `item_toggle_active` |
+| `getDashboard(input?)` | sesi | `{ days?: 7 \| 30 \| 90 }` (default 30) | `{ days, itemCount, totalStock, stockoutCount, lowCount, safeCount, attentionCount, slowMovingCount, todayMoveCount, categories[], lowItems[], attentionItems[], slowMoving[], topOut[], topIn[], trend[], opname, periodTotals, recentMoves[] }` terfilter kategori; hanya item `active = 1` yang dihitung |
 | `getRecentMoves(limit)` | sesi | `limit` (default 10, integer positif, max 50) | `MoveRow[]` terbaru, terfilter kategori |
 | `getItemHistory(itemId)` | sesi + akses item | `itemId` | 50 mutasi terakhir item; 400 id invalid; 403 jika item tidak ada / di luar akses |
 | `submitMove(input)` | sesi + akses tiap item; opname bukan Staff | `{ key, type, note?, lines: [{ itemId, qty }] }` | `{ ok: true, replay?: true }`; lihat §10 |
@@ -373,10 +378,13 @@ Semua fungsi diekspor dengan direktif `'use server'` dari modul per domain: `aut
 | `getStockRecap(input)` | sesi | `{ start, end? }` | `{ start, end, rows[], summary: { itemCount, opening, masuk, keluar, opname, ending } }` per item terfilter kategori; lihat §11 |
 | `importItems(input)` | `SuperAdmin`/`Manager` | `{ rows: [{ partNo, name, category, unit?, location?, customer?, supplier?, model?, minQty? }] }` | `{ ok: true, imported }`; maks. 300 item, atomik via `db.batch` (chunk 8 baris), tolak part no ganda/duplikat existing; lihat halaman Import Item |
 | `getAccounts()` | `SuperAdmin` | - | `{ username, role, categories, active }[]` (tanpa hash/id) |
-| `saveAccount(input)` | `SuperAdmin` | `{ username, password?, role, categories?, active }` | `{ ok: true }`; upsert + revoke sesi bila perlu |
+| `saveAccount(input)` | `SuperAdmin` | `{ username, password?, role, categories?, active }` | `{ ok: true }`; upsert + revoke sesi bila perlu; audit `account_save` (tanpa password/hash) |
+| `getAuditLogs(input?)` | `SuperAdmin` | `{ q?, action?, limit? (1-200, default 50), offset? }` | `{ rows: AuditLog[], total, limit, offset, actions[] }`; filter `q` mencari username/summary/entityId/detail/action; urut id DESC; audit page memakai limit 30 |
+
+Audit otomatis ditulis `writeAudit` (gagal audit tidak menggagalkan aksi): `login`, `login_failed` (rate limit / user_not_found / inactive / wrong_password + IP), `logout`, `item_create`, `item_update` (diff field), `item_import` (count + partNos), `item_toggle_active`, `move_create` (key, type, note, lines partNo+qty; hanya batch baru, bukan replay), `account_save`.
 
 Detail tipe baris:
-- `ItemRow`: `{ id, partNo, name, category, unit, location, customer, supplier, model, minQty, stock }`.
+- `ItemRow`: `{ id, partNo, name, category, unit, location, customer, supplier, model, minQty, active, stock }`.
 - `MoveRow`: `{ id, itemId, partNo, name, category, customer, model, type, qty, balance, note, createdAt, username }` — `createdAt` diambil dari `batches.created_at`, `username` dari `users.username` pembuat batch.
 - `getDashboard`:
   - `days`: 7/30/90 (nilai lain jatuh ke 30); periode inklusif hari kerja berjalan + (days-1) hari sebelumnya, cut-off 07.30 WIB.
@@ -479,7 +487,7 @@ Di UI (`src/hooks/useMoveForm.ts`, `src/pages/MovesPage.tsx`):
 - `LoginPage` memanggil `submitLogin` di `App` → `login()` → `getCurrentUser()` → set state → memuat items+dashboard (+ akun jika `#users` & SuperAdmin, + recent moves jika `#moves`).
 
 ### Routing hash
-- Halaman: `dashboard`, `items`, `moves`, `reports`, `users`, `master`, `import` (konstanta `PAGES`; `users` bertanda `admin: true`; `master`/`import` bertanda `manager: true`, `hideTab: true`, dan `import` `hiddenNav: true` sehingga sidebar hanya menampilkan menu **Master Item** untuk SuperAdmin/Manager; `#import` diakses dari tab di dalam Master Item).
+- Halaman: `dashboard`, `items`, `moves`, `reports`, `users`, `master`, `import`, `audit` (konstanta `PAGES`; `users` & `audit` bertanda `admin: true`, `audit` juga `hideTab: true`; `master`/`import` bertanda `manager: true`, `hideTab: true`, dan `import` `hiddenNav: true` sehingga sidebar hanya menampilkan menu **Master Item** untuk SuperAdmin/Manager; `#import` diakses dari tab di dalam Master Item).
 - `go(next)`: tolak `users` untuk non-SuperAdmin → `setNavOpen(false)` → `setPage(next)` → set `window.location.hash`.
 - `routeFromHash(): PageId`: validasi hash, batasi `users` hanya SuperAdmin, fallback `dashboard` dengan `history.replaceState`; mengembalikan halaman tujuan.
 - `hashchange` handler: `const next = routeFromHash(); void refreshPageData(next);` — penting: selalu kirim `next` eksplisit karena `page()` belum tentu sudah ter-flush.
@@ -505,15 +513,15 @@ Di UI (`src/hooks/useMoveForm.ts`, `src/pages/MovesPage.tsx`):
    - **Aktivitas terbaru**: `MoveRow` maks. 8, tombol "Catat mutasi".
 2. **Stok (`items`)**
    - Header: `{visibleItems().length} dari {items().length} item`; tombol "Reset filter" muncul jika ada filter aktif; tombol "Kolom" untuk column toggle. Tidak ada tombol Tambah item di halaman ini (ada di menu Master Item).
-   - Tabel 11 kolom: Part No, Kategori, Nama, Customer, Supplier, Model, Lokasi, Stok, Minimum, Posisi (`StockGauge`), Status (`StatusBadge`: Rendah/Aman).
+   - Tabel 11 kolom: Part No, Kategori, Nama, Customer, Supplier, Model, Lokasi, Stok, Minimum, Posisi (`StockGauge`), Status (`StatusBadge`: Rendah/Aman/Nonaktif). Item nonaktif tetap tampil dengan baris redup + badge Nonaktif dan bisa difilter lewat status `inactive`.
    - **Column toggle**: tombol "Kolom" di header membuka panel checkbox (`ITEM_COLUMNS`); semua kolom dapat disembunyikan kecuali Part No (locked), tombol "Tampilkan semua"; pilihan disimpan di `localStorage["sims-stock-columns"]`; `min-width` tabel dihitung dari total lebar kolom yang terlihat.
    - Kolom pertama sticky: background harus selalu opak (surface + tint hover/selected, `z-index: 2`) agar teks kolom lain yang tergulir di belakang tidak menembus saat row di-hover/aktif.
-   - Baris filter di header tabel (`thead`): `partNo`, `category` (Select compact, opsi hanya `allowedCategories()`), `name`, `customer`, `supplier`, `model`, `location`, rentang `stockMin`–`stockMax`, `status` (Select compact `low`/`safe`). Semua filter dijalankan **client-side** lewat memo `visibleItems` atas data `items()` yang sudah terotorisasi server.
+   - Baris filter di header tabel (`thead`): `partNo`, `category` (Select compact, opsi hanya `allowedCategories()`), `name`, `customer`, `supplier`, `model`, `location`, rentang `stockMin`–`stockMax`, `status` (Select compact `low`/`safe`/`inactive`; `low`/`safe` hanya menghitung item aktif). Semua filter dijalankan **client-side** lewat memo `visibleItems` atas data `items()` yang sudah terotorisasi server.
    - Klik part no → `openItem(item, trigger)` → sheet detail: chip Customer/Supplier/Model/Lokasi, statistik Stok/Minimum/Status, riwayat mutasi (`getItemHistory`, maks. 50).
 3. **Master Item (`master`) & Import Item (`import`) — khusus SuperAdmin/Manager**
    - Menu sidebar **Master Item** (`#master`) berisi tab **Daftar Item** dan **Import Item**; halaman Stok tidak lagi memiliki tombol Tambah item.
-   - Daftar Item: pencarian client-side (part no, nama, kategori, supplier, customer, model, lokasi), tabel 9 kolom master (Part No, Nama, Kategori, Satuan, Customer, Supplier, Model, Lokasi, Stok minimum), tombol **Tambah item** (membuka dialog tambah item).
-   - Dialog "Tambah item" memakai native `<dialog>` (`showModal()`), field: partNo, category (Select custom, hidden input `name="category"`), name, customer, supplier, model, location, unit (pcs/sheet/kg/coil, Select custom `name="unit"`), minQty. Submit → `createItem` → reset form + reload items/dashboard + toast; pilihan Select direset lewat `revision` dari `useItemManagement`.
+   - Daftar Item: pencarian client-side (part no, nama, kategori, supplier, customer, model, lokasi), tabel 11 kolom master (Part No, Nama, Kategori, Satuan, Customer, Supplier, Model, Lokasi, Stok minimum, Status Aktif/Nonaktif, Aksi sticky di kanan), tombol **Tambah item**; tiap baris punya aksi **Edit** dan **Nonaktifkan/Aktifkan** (tombol nonaktifkan disabled + title "Stok harus 0..." bila stok > 0; di mobile label tombol disembunyikan jadi ikon dengan aria-label).
+   - Dialog item (native `<dialog>` `showModal()`) dipakai untuk **Tambah item** dan **Edit item** (prefill dari item terpilih, judul "Edit item", tombol "Simpan perubahan"), field controlled: partNo, category (Select), name, customer, supplier, model, location, unit (Select), minQty. Submit → `createItem`/`updateItem` → reset form + reload items/dashboard + toast "Item ditambahkan."/"Item diperbarui."; pilihan direset lewat `revision` dari `useItemManagement`.
    - Import Item (`#import`): upload CSV, pratinjau tabel, lalu tombol **Import N item**; tersedia **Unduh template** (`template-import-item.csv`).
    - Kolom wajib: Part no, Nama, Kategori (FG/HW/RM/SP); opsional: Satuan (default pcs), Customer, Supplier, Model, Lokasi, Stok minimum (integer >= 0); maks. 300 baris / 256 KB; part no ganda dalam file atau yang sudah ada ditolak; import atomik di server dan tidak auto-submit; setelah sukses reload items+dashboard dan toast jumlah item.
 4. **Mutasi (`moves`)**
@@ -521,6 +529,7 @@ Di UI (`src/hooks/useMoveForm.ts`, `src/pages/MovesPage.tsx`):
    - Baris dirender dengan `<For keyed={false}>` agar perubahan item/qty memperbarui baris di tempat (tidak recreate DOM / kehilangan fokus input). Di layar `<=479px` tiap baris menjadi 2 baris grid: combobox penuh di atas, qty + tombol hapus di bawah; target sentuh minimal 44px, input 16px di perangkat coarse (iOS tidak zoom). Reload langsung ke `#moves` tetap membuat 1 baris default setelah item dimuat.
    - Panel Import CSV di atas baris item: tombol "Import CSV" (input file tersembunyi, accept `.csv,text/csv`) dan "Unduh template"; hint format berubah sesuai jenis (`Qty` untuk masuk/keluar, `Stok fisik` untuk opname) dan menyebut "Hanya bilangan bulat (tanpa desimal)". Impor sukses mengganti `lines` dengan hasil parse, mereset `batchKey`, dan menampilkan toast `info`; error ditampilkan inline di `moveError` sekaligus toast `danger`.
    - Panel "Mutasi terbaru": 12 transaksi terakhir (`getRecentMoves(12)`).
+   - Hanya item aktif (`active = 1`) yang muncul di combobox/import CSV mutasi; server `submitMove` menolak item nonaktif (409 `'Item nonaktif tidak bisa dimutasi.'`).
 5. **Laporan (`reports`)**
    - Dua tab (`reportMode`): **Rekap Stok** (default) dan **Mutasi**; tombol tab memakai `aria-pressed`, berpindah tab otomatis memuat data tab tersebut dengan rentang tanggal aktif.
    - Form tanggal mulai (default hari ini) & akhir opsional; tombol "Tampilkan rekap"/"Tampilkan laporan", "Unduh CSV" (disabled bila data tab aktif belum ada); hint cut-off 07.30 WIB, error. Rentang > 92 hari ditolak di client (`reportDayCount`) dan server.
@@ -529,6 +538,7 @@ Di UI (`src/hooks/useMoveForm.ts`, `src/pages/MovesPage.tsx`):
 6. **Pengguna (`users`, SuperAdmin)**
    - Kartu daftar akun (klik akun → isi form edit) dengan badge Aktif/Nonaktif.
    - Kartu form: username, password baru (min 8, kosongkan jika tetap), role (Staff/Leader/Manager/SuperAdmin, Select custom), checkbox aktif, checkbox kategori Staff (wajib 1–2) atau Leader (opsional; kosong = semua), tombol Bersihkan/Simpan akun; pesan sukses/error.
+7. **Audit Log (`audit`, SuperAdmin, `hideTab: true`)** — halaman tabel jejak audit: ringkasan total/rentang, pencarian debounce 300ms (`q`), filter aksi (Select compact berisi aksi distinct dari server), tombol Muat ulang, tabel Waktu/Pengguna/Aksi(badge)/Entitas/Ringkasan + `<details>` detail JSON, paginasi Sebelumnya/Berikutnya (30/halaman). Dimuat saat `#audit` dibuka lewat `refreshPageData`; hook `useAuditLogs` mengirim override filter eksplisit saat aksi berubah (menghindari nilai signal Solid 2 yang belum flush). Server `getAuditLogs` khusus SuperAdmin; menu/halaman juga tersembunyi & dialihkan untuk role lain.
 
 ### Layout, responsif, dan tema
 - Root: `<div class="lg-root lg-app" data-density="product" data-sidebar="expanded|collapsed" data-sidebar-open?>`. Class `lg-tabbar` tampil di bawah 768px; sidebar off-canvas `<= 1023px`; desktop sidebar bisa diciutkan (`collapsed` signal).
@@ -587,7 +597,7 @@ Di UI (`src/hooks/useMoveForm.ts`, `src/pages/MovesPage.tsx`):
   - Cakupan file: `src/App.tsx`, `src/pages/*`, folder `pages/`, `app/`, `routes/`, `demo/`, `components/site/`, atau file yang mengimpor `@/components/lg`; mengecualikan `components/lg/`, `components/ui/`, `styles/`, `lib/`, `integrations/`, `vite-env.d.ts`. Komponen `src/components/layout/*` dan `src/hooks/*` saat ini terdaftar "not migrated yet" (tidak diperiksa).
   - File `src` lain yang tidak diperiksa: `api/client.ts`, `Document.tsx`, `start-middleware.ts`, `types/*`, `server/*`.
   - Aturan utama: larangan warna mentah/hex/Tailwind palette/arbitrary scale/font default, bold heading, ALL CAPS, gradient text, emoji, ikon library lain, radius generik, inline visual style, container mentah, unit `vh`, library animasi terlarang, font SF/hotlink Google Fonts, dynamic class template, dead link, raw anchor, hardcoded URL; plus cek struktur: `single-h1` (maks 1 `<h1>` per file), `glass-budget` (maks 6 elemen glass per file; modifier `lg-glass--thick` tidak dihitung terpisah), `glass-on-content`, `dark-sections`, `implicit-grid`, dan viewport zoom tidak boleh dinonaktifkan (`Document.tsx`).
-  - Status saat ini: `9 files checked · 0 errors · 0 warnings`.
+  - Status saat ini: `10 files checked · 0 errors · 0 warnings`.
   - Ignore per baris: `// lg-audit-ignore: alasan`; opt-out file: `// lg-legacy` di baris awal atau `lg-audit-ignore-file`.
 
 ---
@@ -639,7 +649,7 @@ Saat menambah/mengubah fitur:
 Terakhir diverifikasi pada lingkungan lokal (Desember 2026):
 - `npm run typecheck` ✅
 - `npm run build` ✅ (client + SSR)
-- `npm run audit` ✅ `9 files checked · 0 errors · 0 warnings` (file di luar cakupan audit terdaftar "not migrated yet")
+- `npm run audit` ✅ `10 files checked · 0 errors · 0 warnings` (file di luar cakupan audit terdaftar "not migrated yet")
 - `npm run db:status` ✅ 4 migrasi lokal applied (termasuk `20261231010913_handy_otto_octavius.sql` dan `20261231023021_condemned_franklin_richards.sql` supplier).
 - Uji browser (viewport sempit ±670px, tema gelap, login `admin` SuperAdmin):
   - `hashchange` memuat data halaman yang benar (`getDashboard`, `getStockRecap`/`getReport`, `getAccounts`, `getItems`, `getItems+getRecentMoves`).
@@ -662,7 +672,7 @@ Limitasi/perilaku yang diketahui (belum tentu bug, jangan diubah tanpa kebutuhan
 - Reload langsung ke `#reports` tidak otomatis menjalankan rekap/laporan sampai pengguna menekan tombol tampilkan atau berpindah tab.
 - Filter tabel Stok berjalan di client atas daftar item yang sudah difilter server; untuk dataset sangat besar perlu paginasi/server-side filter.
 - `getRecentMoves` menerapkan `LIMIT` SQL sebelum filter kategori, sehingga Staff bisa menerima lebih sedikit dari limit.
-- Belum ada test otomatis, paginasi, atau audit log terpisah selain data `batches`/`moves`.
+- Belum ada test otomatis/paginasi server-side untuk daftar item (audit log sudah punya paginasi 30/halaman).
 - Biaya CPU login (PBKDF2-SHA256 100.000 iterasi) di Cloudflare Workers produksi belum diukur; perlu observability/uji produksi sebelum memutuskan perubahan parameter hash.
 
 ---

@@ -29,6 +29,13 @@
       "when": 1798684221629,
       "tag": "20261231023021_condemned_franklin_richards",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798698038082,
+      "tag": "20261231062038_motionless_wendigo",
+      "breakpoints": true
     }
   ]
 }

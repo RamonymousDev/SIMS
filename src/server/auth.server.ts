@@ -14,6 +14,7 @@ import {
   sha256,
   verifyPassword,
 } from './auth';
+import { writeAudit } from './audit';
 import { authenticatedUser, currentRequest, failure, firstIssue, rateLimitBinding, success } from './http';
 import { loginSchema } from './schemas';
 
@@ -38,6 +39,13 @@ export async function login(input: unknown): Promise<ServerResult<{ ok: true }>>
     userLimiter.limit({ key: `user:${username.toLowerCase()}` }),
   ]);
   if (!ipLimit.success || !userLimit.success) {
+    await writeAudit({
+      actor: { username, role: '' },
+      action: 'login_failed',
+      entityType: 'auth',
+      summary: 'Login ditolak: terlalu banyak percobaan',
+      detail: { reason: 'rate_limit', ip: clientIp },
+    });
     httpHeader('Retry-After', '60');
     return failure('Terlalu banyak percobaan masuk. Coba lagi sebentar.', 429);
   }
@@ -54,8 +62,16 @@ export async function login(input: unknown): Promise<ServerResult<{ ok: true }>>
       else [user] = await db.select().from(users).where(eq(users.username, username));
     }
   }
-  if (!user || !user.active || !(await verifyPassword(password, user.hash)))
+  if (!user || !user.active || !(await verifyPassword(password, user.hash))) {
+    await writeAudit({
+      actor: { id: user?.id ?? null, username, role: user?.role ?? '' },
+      action: 'login_failed',
+      entityType: 'auth',
+      summary: 'Login gagal: kredensial tidak valid',
+      detail: { reason: !user ? 'user_not_found' : !user.active ? 'inactive' : 'wrong_password', ip: clientIp },
+    });
     return failure('Username atau password salah.', 401);
+  }
 
   const token = crypto.randomUUID();
   const now = Date.now();
@@ -65,6 +81,13 @@ export async function login(input: unknown): Promise<ServerResult<{ ok: true }>>
   ]);
   const secure = new URL(request.url).protocol === 'https:';
   httpHeader('Set-Cookie', sessionCookie(token, secure));
+  await writeAudit({
+    actor: user,
+    action: 'login',
+    entityType: 'auth',
+    summary: 'Login berhasil',
+    detail: { ip: clientIp },
+  });
   return success({ ok: true });
 }
 
@@ -77,5 +100,12 @@ export async function logout(): Promise<ServerResult<{ ok: true }>> {
   if (token) await db.run(sql`DELETE FROM sessions WHERE token = ${await sha256(token)}`);
   const secure = new URL(request.url).protocol === 'https:';
   httpHeader('Set-Cookie', clearSessionCookie(secure));
+  await writeAudit({
+    actor: auth.data,
+    action: 'logout',
+    entityType: 'auth',
+    summary: 'Logout',
+    detail: {},
+  });
   return success({ ok: true });
 }

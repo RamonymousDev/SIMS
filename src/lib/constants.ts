@@ -63,6 +63,7 @@ export const PAGES: AppPage[] = [
   { id: 'import', label: 'Import Item', short: 'Import', title: 'Import Item', icon: 'upload', manager: true, hideTab: true, hiddenNav: true },
   { id: 'reports', label: 'Laporan', short: 'Laporan', title: 'Laporan', icon: 'chart' },
   { id: 'users', label: 'Pengguna', short: 'Pengguna', title: 'Pengguna', icon: 'users', admin: true },
+  { id: 'audit', label: 'Audit Log', short: 'Audit', title: 'Audit Log', icon: 'shield', admin: true, hideTab: true },
 ];
 
 export const USER_ROLE_OPTIONS: Role[] = ['Staff', 'Leader', 'Manager', 'SuperAdmin'];

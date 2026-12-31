@@ -2,6 +2,7 @@ import { db, sql } from 'void/db';
 import { batches, moves } from '../../db/schema';
 import type { ServerResult } from '../types/api';
 import type { Move } from '../types/domain';
+import { writeAudit } from './audit';
 import { allowed } from './auth';
 import { authenticatedUser, failure, firstIssue, success } from './http';
 import { moveSchema } from './schemas';
@@ -54,9 +55,14 @@ export async function submitMove(input: unknown): Promise<ServerResult<{ ok: tru
     if (type !== 'opname' && qtyMilli <= 0) return failure('Jumlah harus lebih dari 0.', 400);
     normalized.push({ itemId: line.itemId, qty: line.qty, qtyMilli });
   }
+  const partNos = new Map<number, string>();
   for (const line of normalized) {
-    const [item] = await db.all<{ category: string }>(sql`SELECT category FROM items WHERE id = ${line.itemId}`);
+    const [item] = await db.all<{ category: string; partNo: string; active: number }>(
+      sql`SELECT category, part_no AS partNo, active FROM items WHERE id = ${line.itemId}`,
+    );
     if (!item || !allowed(auth.data, item.category)) return failure('Ada item di luar aksesmu.', 403);
+    if (item.active !== 1) return failure('Item nonaktif tidak bisa dimutasi.', 409);
+    partNos.set(line.itemId, item.partNo);
   }
 
   const payload = JSON.stringify([type, note, normalized.map(({ itemId, qty }) => ({ itemId, qty }))]);
@@ -99,5 +105,19 @@ export async function submitMove(input: unknown): Promise<ServerResult<{ ok: tru
     console.error(error);
     return failure('Gagal menyimpan mutasi. Coba lagi.', 500);
   }
+  const typeName = type === 'masuk' ? 'Barang masuk' : type === 'keluar' ? 'Barang keluar' : 'Opname';
+  await writeAudit({
+    actor: auth.data,
+    action: 'move_create',
+    entityType: 'batch',
+    entityId: key,
+    summary: `${typeName} — ${normalized.length} baris`,
+    detail: {
+      key,
+      type,
+      note,
+      lines: normalized.map(({ itemId, qty }) => ({ partNo: partNos.get(itemId) ?? String(itemId), qty })),
+    },
+  });
   return success({ ok: true });
 }
