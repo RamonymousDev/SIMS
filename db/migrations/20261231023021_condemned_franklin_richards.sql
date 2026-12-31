@@ -1,0 +1,1 @@
+ALTER TABLE `items` ADD `supplier` text DEFAULT '' NOT NULL;

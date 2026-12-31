@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798619405665,
+      "tag": "20261230083005_yummy_surge",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798621298583,
+      "tag": "20261230090138_natural_marvel_zombies",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798679353272,
+      "tag": "20261231010913_handy_otto_octavius",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798684221629,
+      "tag": "20261231023021_condemned_franklin_richards",
+      "breakpoints": true
+    }
+  ]
+}

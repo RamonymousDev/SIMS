@@ -1,0 +1,27 @@
+{
+  "name": "kartu-stok",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "void prepare && tsc --noEmit",
+    "db:generate": "void db generate",
+    "db:migrate": "void db migrate",
+    "db:seed": "void db seed --yes",
+    "deploy": "void deploy --platform cloudflare",
+    "audit": "node scripts/lg-audit.mjs"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "void": "^1.22.0",
+    "zod": "^4.6.7"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@solidjs/web": "^2.0.6",
+    "solid-js": "^2.0.6"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "skills": {
+    "ui-design-minimal": {
+      "commit": "372c3b846404fdaf2181081e9aa9435037be8ecc",
+      "computedHash": "016608ebbddc67e3279bd165e25457ef261862380bb0e60740e2929613c5f96e",
+      "installMode": "copy",
+      "skillPath": "skill/ui-design-minimal/SKILL.md",
+      "source": "tammo1007/ui-design-minimal",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
